@@ -799,6 +799,10 @@ h1 {
   .legend {
     gap: 4px 14px;
   }
+  /* Always two lines. Wrapping only for some hours would move the slider while it is dragged. */
+  .forecast-time {
+    flex-direction: column;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
