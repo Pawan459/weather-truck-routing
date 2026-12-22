@@ -1,0 +1,63 @@
+import type { LonLat, Route } from "../api";
+
+const RADIANS = Math.PI / 180;
+const EARTH_RADIUS_MI = 3958.8;
+
+export function milesBetween([lon1, lat1]: LonLat, [lon2, lat2]: LonLat): number {
+  const h =
+    Math.sin(((lat2 - lat1) * RADIANS) / 2) ** 2 +
+    Math.cos(lat1 * RADIANS) *
+      Math.cos(lat2 * RADIANS) *
+      Math.sin(((lon2 - lon1) * RADIANS) / 2) ** 2;
+  return 2 * EARTH_RADIUS_MI * Math.asin(Math.sqrt(h));
+}
+
+/** Web Mercator, 0 to 1 across the world, the units MapLibre draws in. */
+export function mercator([lon, lat]: LonLat): [number, number] {
+  const y = 0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * RADIANS) / 2)) / (2 * Math.PI);
+  return [lon / 360 + 0.5, y];
+}
+
+/**
+ * Cut a route's line into one piece per checkpoint: the miles that checkpoint stands for.
+ * This draws exactly the attribution the server used to add up miles by risk.
+ */
+export function stretches(route: Pick<Route, "line" | "checkpoints" | "miles">): LonLat[][] {
+  const { line, checkpoints } = route;
+  const reached = [0];
+  for (let i = 1; i < line.length; i++) {
+    reached.push(reached[i - 1]! + milesBetween(line[i - 1]!, line[i]!));
+  }
+  // The simplified line is a touch shorter than the road, so stretch its miles to match.
+  const scale = route.miles / reached.at(-1)!;
+
+  const pieces: LonLat[][] = [];
+  let piece: LonLat[] = [line[0]!];
+  let i = 1;
+  for (let c = 0; c < checkpoints.length - 1; c++) {
+    const cut = (checkpoints[c]!.mile + checkpoints[c + 1]!.mile) / 2;
+    while (i < line.length - 1 && reached[i]! * scale < cut) piece.push(line[i++]!);
+    const [a, b] = [line[i - 1]!, line[i]!];
+    const [from, to] = [reached[i - 1]! * scale, reached[i]! * scale];
+    const t = to > from ? Math.min(Math.max((cut - from) / (to - from), 0), 1) : 0;
+    const at: LonLat = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    piece.push(at);
+    pieces.push(piece);
+    piece = [at];
+  }
+  piece.push(...line.slice(i));
+  pieces.push(piece);
+  return pieces;
+}
+
+/** The checkpoint farthest from every other route: the clearest place for a route's label. */
+export function labelSpot(route: Route, others: Route[]): LonLat {
+  const theirs = others.flatMap((other) => other.checkpoints.map((c) => c.position));
+  let best = route.checkpoints[Math.floor(route.checkpoints.length / 2)]!.position;
+  let clearance = 0;
+  for (const { position } of route.checkpoints) {
+    const nearest = Math.min(...theirs.map((p) => milesBetween(position, p)));
+    if (theirs.length && nearest > clearance) [best, clearance] = [position, nearest];
+  }
+  return best;
+}

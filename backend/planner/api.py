@@ -98,7 +98,8 @@ class PlanView(APIView):
 
 class HeatmapView(APIView):
     def post(self, request: Request) -> Response:
-        return Response(heatmap_json(make_heatmap(_read_trip(request))))
+        trip = _read_trip(request)
+        return Response(heatmap_json(make_heatmap(trip), trip.origin.timezone))
 
 
 class HealthView(APIView):
@@ -253,7 +254,7 @@ def _checkpoint_json(mark) -> dict:
     }
 
 
-def heatmap_json(heatmap: Heatmap) -> dict:
+def heatmap_json(heatmap: Heatmap, timezone: str) -> dict:
     """Severities travel as whole numbers, 50 per risk band, rounded down to stay in band."""
     grid = heatmap.corridor
 
@@ -261,8 +262,9 @@ def heatmap_json(heatmap: Heatmap) -> dict:
         return [[int(getattr(hour, name) * 50) for hour in node] for node in heatmap.frames]
 
     return {
-        "start": heatmap.start,
-        "hours": HEATMAP_HOURS,
+        "times": [
+            _local_time(heatmap.start + hour * HOUR, timezone) for hour in range(HEATMAP_HOURS + 1)
+        ],
         "south": grid.south,
         "west": grid.west,
         "lat_step": grid.lat_step,

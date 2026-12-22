@@ -1,0 +1,133 @@
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { App } from "./App";
+import { closedPlan, openPlan, time } from "./testPlan";
+
+// jsdom has no WebGL, so these tests also prove the page is complete without the map.
+const heatmap = { times: Array.from({ length: 49 }, () => time("2026-12-22T07:00")) };
+type Answer = { status: number; body: unknown };
+let answers: Record<string, Answer[]>;
+let sent: { path: string; body: Record<string, unknown> }[];
+
+beforeEach(() => {
+  sent = [];
+  answers = { places: [], plan: [], heatmap: [] };
+  vi.stubGlobal("fetch", async (url: string, options?: RequestInit) => {
+    const path = url.split("/api/")[1]!.split("?")[0]!;
+    if (options?.body) sent.push({ path, body: JSON.parse(options.body as string) });
+    const queue = answers[path]!;
+    const answer = (queue.length > 1 ? queue.shift() : queue[0]) ?? {
+      status: 200,
+      body: path === "places" ? { places: [] } : heatmap,
+    };
+    return new Response(JSON.stringify(answer.body), { status: answer.status });
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+async function submitTrip() {
+  const user = userEvent.setup(
+    vi.isFakeTimers() ? { advanceTimers: (ms) => void vi.advanceTimersByTime(ms) } : {},
+  );
+  render(<App />);
+  await user.type(screen.getByRole("combobox", { name: "Origin" }), "Cheyenne");
+  await user.type(screen.getByRole("combobox", { name: "Destination" }), "Laramie");
+  await user.click(screen.getByRole("radio", { name: "10 mi" }));
+  await user.click(screen.getByRole("button", { name: "Compare routes" }));
+  return user;
+}
+
+test("sends the trip and opens on the recommended route", async () => {
+  answers.plan = [{ status: 200, body: openPlan }];
+  const user = await submitTrip();
+
+  expect(await screen.findByText("Take Route B, I-80 / US-B")).toBeVisible();
+  expect(sent[0]!.body).toEqual({
+    origin: { label: "Cheyenne" },
+    destination: { label: "Laramie" },
+    departure: null,
+    load_lb: 42000,
+    interval_miles: 10,
+    solo_driver: true,
+  });
+  const cards = screen.getAllByRole("article");
+  expect(cards).toHaveLength(3);
+  expect(within(cards[1]!).getByText("Recommended")).toBeVisible();
+  expect(within(cards[1]!).getByRole("button")).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("heading", { name: "Checkpoints on Route B" })).toBeVisible();
+
+  // Every risk is named in words, not only coloured.
+  expect(within(cards[2]!).getByText(/50 mi Severe/)).toBeVisible();
+
+  await user.click(within(cards[0]!).getByRole("button"));
+  expect(screen.getByRole("heading", { name: "Checkpoints on Route A" })).toBeVisible();
+});
+
+test("the heatmap is asked for the exact departure the plan used", async () => {
+  answers.plan = [{ status: 200, body: openPlan }];
+  await submitTrip();
+  await screen.findByText(/^Take Route B/);
+  expect(sent[1]).toMatchObject({
+    path: "heatmap",
+    body: { departure: "2026-12-22T07:30", origin: openPlan.trip.origin },
+  });
+  expect(await screen.findByRole("slider", { name: "Forecast hour" })).toBeEnabled();
+});
+
+test("never recommends a closed route, and offers the next open departure", async () => {
+  answers.plan = [
+    { status: 200, body: closedPlan },
+    { status: 200, body: openPlan },
+  ];
+  const user = await submitTrip();
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("No safe route at this time");
+  expect(alert).toHaveTextContent("Do not dispatch");
+  expect(screen.queryByText("Recommended")).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Check that departure" }));
+  expect(await screen.findByText(/^Take Route B/)).toBeVisible();
+  expect(sent.findLast(({ path }) => path === "plan")!.body.departure).toBe("2026-12-22T13:30");
+});
+
+test("puts a server message on the field it is about", async () => {
+  const message = 'No place called "Laramie" in the US, Canada or Mexico.';
+  const body = { code: "place_not_found", message, field: "destination", retry_after: null };
+  answers.plan = [{ status: 422, body }];
+  await submitTrip();
+  expect(await screen.findByText(message)).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "Destination" })).toBeInvalid();
+  expect(screen.getByRole("combobox", { name: "Destination" })).toHaveValue("Laramie");
+  expect(screen.getByRole("combobox", { name: "Origin" })).toBeValid();
+});
+
+test("waits and tries again when the free weather service is busy", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const body = { code: "busy", message: "At its limit.", field: null, retry_after: 20 };
+  answers.plan = [
+    { status: 502, body },
+    { status: 200, body: openPlan },
+  ];
+  await submitTrip();
+  expect(await screen.findByText(/Trying again in 2\d s/)).toBeVisible();
+  await act(() => vi.advanceTimersByTimeAsync(22_000));
+  expect(await screen.findByText(/^Take Route B/)).toBeVisible();
+});
+
+test("keeps the plan when only the heatmap fails, and can load it again", async () => {
+  const failure = { code: "unavailable", message: "Not available.", field: null, retry_after: null };
+  answers.plan = [{ status: 200, body: openPlan }];
+  answers.heatmap = [
+    { status: 502, body: failure },
+    { status: 200, body: heatmap },
+  ];
+  const user = await submitTrip();
+  expect(await screen.findByText(/^Take Route B/)).toBeVisible();
+  await user.click(await screen.findByRole("button", { name: "Load the heatmap" }));
+  expect(await screen.findByText("Tue, Dec 22, 7:00 AM MST")).toBeVisible();
+});

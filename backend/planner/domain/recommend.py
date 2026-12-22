@@ -80,23 +80,26 @@ def _reason(best: RouteScore, other: RouteScore | None) -> str:
             f"{best.name} has the fewest Severe miles: "
             f"{best.severe_miles:g} against {other.severe_miles:g} on {other.name}."
         )
+    severe = _tied("Severe miles", best.severe_miles)
     if best.high_miles != other.high_miles:
         return (
-            f"Severe miles are equal, and {best.name} has the fewest High miles: "
+            f"{severe}, and {best.name} has the fewest High miles: "
             f"{best.high_miles:g} against {other.high_miles:g} on {other.name}."
         )
+    high = _tied("Severe or High miles", best.severe_miles + best.high_miles)
     if best.average_risk != other.average_risk:
         return (
-            f"Severe and High miles are equal, and {best.name} has the lowest average risk: "
+            f"{high}, and {best.name} has the lowest average risk: "
             f"{best.average_risk:.2f} against {other.average_risk:.2f} on {other.name}."
         )
     if best.travel_minutes != other.travel_minutes:
-        saved = other.travel_minutes - best.travel_minutes
-        return (
-            f"Weather risk is equal, and {best.name} is {_duration(saved)} "
-            f"faster than {other.name}."
-        )
+        saved = _duration(other.travel_minutes - best.travel_minutes)
+        return f"Weather risk is equal, and {best.name} is {saved} faster than {other.name}."
     return f"{best.name} and {other.name} are equal on weather risk and travel time."
+
+
+def _tied(what: str, miles: float) -> str:
+    return f"The best two routes tie on {what}" if miles else f"The best two routes have no {what}"
 
 
 def _duration(minutes: int) -> str:

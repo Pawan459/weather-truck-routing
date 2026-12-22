@@ -83,7 +83,7 @@ def test_heatmap_has_49_hours_for_every_node(recorded):
     response = post("heatmap")
     assert response.status_code == 200
     heatmap = response.json()
-    assert heatmap["hours"] == 48
+    assert len(heatmap["times"]) == 49
     for layer in heatmap["layers"].values():
         assert len(layer) == len(heatmap["nodes"])
         assert {len(hours) for hours in layer} == {49}
@@ -93,7 +93,7 @@ def test_heatmap_has_49_hours_for_every_node(recorded):
 def test_heatmap_first_frame_and_truck_track_line_up(recorded):
     recording = recorded("cheyenne-laramie")
     plan, heatmap = post("plan").json(), post("heatmap").json()
-    assert heatmap["start"] == int(recording.now // HOUR * HOUR)
+    assert heatmap["times"][0]["at"] == int(recording.now // HOUR * HOUR)
     route = plan["routes"][0]
     assert len(route["truck_by_hour"]) == 49
     assert route["truck_by_hour"][0] == route["checkpoints"][0]["position"]

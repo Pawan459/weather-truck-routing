@@ -1,0 +1,7 @@
+# Render blueprint: New > Blueprint > pick this repository. No secrets are needed.
+services:
+  - type: web
+    name: weather-truck-routing
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
