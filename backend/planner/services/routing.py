@@ -25,7 +25,8 @@ MIN_GAP = 1.05  # both servers ask for at most one request a second
 
 WANTED = 3
 VALHALLA_MAX_MILES = 900  # its limit is 1,500 km (932 miles) in a straight line
-MAX_SHARED = 0.8  # a route must have at least a fifth of its miles to itself
+MOSTLY_DIFFERENT = 0.5  # we look for routes that share at most half their miles...
+PARTLY_DIFFERENT = 0.8  # ...and accept this much only when there are not three of those
 MAX_SLOWDOWN = 2.0  # and take at most twice as long as the fastest
 MAX_DETOUR_CALLS = 6  # each costs about a second at the servers' allowed pace
 
@@ -61,19 +62,19 @@ def _find_routes(origin: Point, destination: Point, gross_tonnes: int) -> RouteS
 
 
 def _three_routes(engine: Valhalla | Osrm, origin: Point, destination: Point) -> RouteSet:
-    """Take the engine's own alternatives, then steer through waypoints until there are three."""
-    offered = engine.alternatives(origin, destination)
-    chosen = offered[:1]
-    for path in offered[1:]:
-        if is_distinct(path, chosen, MAX_SHARED):
-            chosen.append(path)
-    chosen = chosen[:WANTED]
+    """Take the engine's own alternatives, then steer through highways to one side for more.
 
-    detours = 0
+    We look for three routes that mostly use different roads. If the area does not have them,
+    we settle for routes that at least have a fifth of their miles to themselves.
+    """
+    offered = engine.alternatives(origin, destination)
+    fastest = min(offered, key=lambda path: path.driving_seconds)
+    options = list(offered)
+    chosen = _choose(options, [], MOSTLY_DIFFERENT)
+
     if len(chosen) < WANTED:
-        fastest = min(chosen, key=lambda path: path.driving_seconds)
-        seen, calls = list(chosen), 0
-        for via in _main_roads_near(via_points(fastest)):
+        seen, calls = list(offered), 0
+        for via in _waypoints(origin, fastest, destination):
             if len(chosen) == WANTED or calls == MAX_DETOUR_CALLS:
                 break
             if any(passes_near(path, via) for path in seen):
@@ -84,15 +85,24 @@ def _three_routes(engine: Valhalla | Osrm, origin: Point, destination: Point) ->
             except NoRoadError, UpstreamError:
                 continue  # an extra option is not worth failing the whole plan
             seen.append(path)
-            if (
-                path.driving_seconds <= MAX_SLOWDOWN * fastest.driving_seconds
-                and not doubles_back(path)
-                and is_distinct(path, chosen, MAX_SHARED)
-            ):
-                chosen.append(path)
-                detours += 1
+            too_slow = path.driving_seconds > MAX_SLOWDOWN * fastest.driving_seconds
+            if not too_slow and not doubles_back(path):
+                options.append(path)
+                chosen = _choose(options, [], MOSTLY_DIFFERENT)
+        chosen = _choose(options, chosen, PARTLY_DIFFERENT)
+
     chosen.sort(key=lambda path: path.driving_seconds)
+    detours = sum(path not in offered for path in chosen)
     return RouteSet(chosen, engine.truck_profile, detours)
+
+
+def _choose(options: list[Path], chosen: list[Path], max_shared: float) -> list[Path]:
+    """Add the quickest options that differ enough from the ones already chosen."""
+    chosen = list(chosen)
+    for path in sorted(options, key=lambda path: path.driving_seconds):
+        if len(chosen) < WANTED and is_distinct(path, chosen, max_shared):
+            chosen.append(path)
+    return chosen
 
 
 class Valhalla:
@@ -216,11 +226,14 @@ def build_path(stretches: Iterable[Stretch]) -> Path:
 
 
 _NUMBERED_ROAD = re.compile(r"^([A-Z]{1,3})[ -]?(\d+[A-Z]?)\b")
+# OpenStreetMap files these British Columbia highways under codes no road sign shows.
+_SIGNED_AS = {"CN": "BC", "YH": "BC", "TCH": "BC"}
 
 
 def road_name(names: list[str]) -> str:
     """The name a driver would use: a road number if there is one, interstates first."""
-    numbered = [f"{m[1]}-{m[2]}" for name in names if (m := _NUMBERED_ROAD.match(name))]
+    matches = [match for name in names if (match := _NUMBERED_ROAD.match(name))]
+    numbered = [f"{_SIGNED_AS.get(m[1], m[1])}-{m[2]}" for m in matches]
     for prefix in ("I-", "US-"):
         for name in numbered:
             if name.startswith(prefix):
@@ -262,7 +275,12 @@ def _location(point: Point) -> dict:
     return {"lat": point[0], "lon": point[1]}
 
 
-def _main_roads_near(points: list[Point]) -> list[Point]:
+def _waypoints(origin: Point, fastest: Path, destination: Point) -> list[Point]:
+    """Highway points to either side of the fastest route, the quickest to go through first."""
+    return _quickest_first(origin, _on_highways(via_points(fastest)), destination)
+
+
+def _on_highways(points: list[Point]) -> list[Point]:
     """Move each point to the nearest highway, in one call, so no detour uses a farm track.
 
     Points with no highway within 35 km are dropped. If the lookup fails, they are used as is.
@@ -277,6 +295,25 @@ def _main_roads_near(points: list[Point]) -> list[Point]:
         return [(edge["correlated_lat"], edge["correlated_lon"]) for edge in found]
     except UpstreamError, LookupError, TypeError, AttributeError:
         return points
+
+
+def _quickest_first(origin: Point, points: list[Point], destination: Point) -> list[Point]:
+    """Order waypoints by rough driving time, in one call, and drop those far out of the way.
+
+    OSRM has a free time table and Valhalla's covers short trips only. Its car times decide
+    only what to try first; the routes and their times come from the plan's own engine.
+    """
+    stops = ";".join(f"{lon:.5f},{lat:.5f}" for lat, lon in [origin, *points, destination])
+    try:
+        response = request_json(
+            "The routing service", "GET", f"{OSRM}/table/v1/driving/{stops}", MIN_GAP
+        )
+        times = response.json()["durations"]
+        through = {point: times[0][i] + times[i][-1] for i, point in enumerate(points, 1)}
+        limit = MAX_SLOWDOWN * times[0][-1]
+    except UpstreamError, LookupError, TypeError:
+        return points
+    return sorted((point for point in through if through[point] <= limit), key=through.get)
 
 
 def _no_road() -> NoRoadError:

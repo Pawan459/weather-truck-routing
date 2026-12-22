@@ -11,7 +11,9 @@ def route(name, severe=0.0, high=0.0, average=0.0, minutes=600, blocked=0.0):
 def test_fewest_severe_miles_beats_everything_after_it():
     result = recommend([route("A", severe=25, minutes=300), route("B", 0, 400, 1.9, 900)])
     assert result.winner == 1
-    assert result.reason == "B has the fewest Severe miles: 0 against 25 on A."
+    assert result.reason == (
+        "B has the fewest Severe miles: 0 against 25 on A. It takes 10 h longer."
+    )
 
 
 def test_high_miles_decide_when_severe_miles_are_equal():
@@ -52,7 +54,9 @@ def test_a_full_tie_keeps_the_first_route_and_says_so():
 def test_no_travel_loses_to_any_open_route():
     result = recommend([route("A", minutes=300, blocked=0.1), route("B", 500, 200, 2.9, 2000)])
     assert result.winner == 1
-    assert result.reason == "B is the only route clear of No Travel weather."
+    assert result.reason == (
+        "B is the only route clear of No Travel weather. It takes 28 h 20 min longer."
+    )
 
 
 def test_nothing_is_recommended_when_every_route_is_blocked():

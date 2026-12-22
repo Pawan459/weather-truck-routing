@@ -67,11 +67,14 @@ def recommend(scores: list[RouteScore]) -> Recommendation:
         return Recommendation(None, ranking, reason)
     runner_up = scores[ranking[1]] if len(ranking) > 1 else None
     reason = _reason(best, runner_up)
-    # People ask "why not the quickest one?", so answer that too when it did not come close.
+    # A safer route can cost time. Say how much, so the dispatcher can weigh it.
     fastest = min(scores, key=lambda route: route.travel_minutes)
-    if fastest not in (best, runner_up) and fastest.travel_minutes < best.travel_minutes:
-        saved = _duration(best.travel_minutes - fastest.travel_minutes)
-        reason += f" {fastest.name} would be {saved} faster, but {_drawback(best, fastest)}."
+    if fastest.travel_minutes < best.travel_minutes:
+        extra = _duration(best.travel_minutes - fastest.travel_minutes)
+        if fastest is runner_up:
+            reason += f" It takes {extra} longer."
+        else:
+            reason += f" {fastest.name} would be {extra} faster, but {_drawback(best, fastest)}."
     return Recommendation(ranking[0], ranking, reason)
 
 

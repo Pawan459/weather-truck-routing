@@ -108,6 +108,9 @@ export class TripMap {
     if (!plan) return;
     const bounds = new LngLatBounds();
     for (const route of plan.routes) for (const point of route.line) bounds.extend(point);
+    // The forecast bar has just taken some of the map's height. Without this, MapLibre would
+    // fit the routes to the old size and cut off the lowest one.
+    this.map.resize();
     const { clientWidth: width, clientHeight: height } = this.map.getContainer();
     const side = Math.min(60, width * 0.08);
     const vertical = Math.min(60, height * 0.12);

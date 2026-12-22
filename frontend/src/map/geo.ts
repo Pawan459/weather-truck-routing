@@ -50,12 +50,16 @@ export function stretches(route: Pick<Route, "line" | "checkpoints" | "miles">):
   return pieces;
 }
 
-/** The checkpoint farthest from every other route: the clearest place for a route's label. */
+/**
+ * The checkpoint farthest from every other route: the clearest place for a route's label.
+ * The first and last tenth are left alone, because the Start and End labels sit there.
+ */
 export function labelSpot(route: Route, others: Route[]): LonLat {
   const theirs = others.flatMap((other) => other.checkpoints.map((c) => c.position));
   let best = route.checkpoints[Math.floor(route.checkpoints.length / 2)]!.position;
   let clearance = 0;
-  for (const { position } of route.checkpoints) {
+  for (const { position, mile } of route.checkpoints) {
+    if (mile < route.miles * 0.1 || mile > route.miles * 0.9) continue;
     const nearest = Math.min(...theirs.map((p) => milesBetween(position, p)));
     if (theirs.length && nearest > clearance) [best, clearance] = [position, nearest];
   }

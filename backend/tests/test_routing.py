@@ -1,5 +1,6 @@
 from itertools import pairwise
 
+import httpx
 import pytest
 
 from planner.domain.alternatives import doubles_back, is_distinct, shared_fraction, via_points
@@ -52,7 +53,7 @@ class FakeEngine:
 
 @pytest.fixture(autouse=True)
 def every_waypoint_is_on_a_highway(monkeypatch):
-    monkeypatch.setattr(routing, "_main_roads_near", lambda points: points)
+    monkeypatch.setattr(routing, "_waypoints", lambda *trip: via_points(trip[1]))
 
 
 def three_routes(engine):
@@ -83,9 +84,36 @@ def test_fewer_than_three_roads_is_reported_not_hidden():
     assert engine.asked == routing.MAX_DETOUR_CALLS
 
 
+def test_mostly_different_routes_are_preferred_to_quicker_similar_ones():
+    # Shares its first 60%, so it is quicker than SOUTH but less of a choice.
+    similar = line(ORIGIN, (40.0, -103.8), (40.2, -103.4), DESTINATION, hours=2.1)
+    assert 0.5 < shared_fraction(similar, DIRECT) < 0.8
+    assert three_routes(FakeEngine([DIRECT, similar, NORTH], [SOUTH])).paths == [
+        DIRECT,
+        NORTH,
+        SOUTH,
+    ]
+    # With nothing better around, it is still an option.
+    assert three_routes(FakeEngine([DIRECT, similar, NORTH])).paths == [DIRECT, similar, NORTH]
+
+
+def test_waypoints_are_tried_quickest_first(monkeypatch):
+    slow, quick, far = (39.5, -104.0), (39.6, -104.0), (39.7, -104.0)
+    # Minutes from and to: origin, slow, quick, far, destination. Direct takes 80.
+    table = [[0, 90, 50, 100, 80], *([0, 0, 0, 0, onward] for onward in (60, 40, 100, 0))]
+
+    def reply(body):
+        monkeypatch.setattr(routing, "request_json", lambda *a, **k: httpx.Response(200, json=body))
+        return routing._quickest_first(ORIGIN, [slow, quick, far], DESTINATION)
+
+    assert reply({"durations": table}) == [quick, slow]
+    # The table is a help, not a need.
+    assert reply({"code": "NoTable"}) == [slow, quick, far]
+
+
 def test_a_waypoint_on_a_route_already_seen_is_skipped(monkeypatch):
     on_north, aside = NORTH.at_mile(40)[0], (39.6, -104.0)
-    monkeypatch.setattr(routing, "_main_roads_near", lambda points: [on_north, aside])
+    monkeypatch.setattr(routing, "_waypoints", lambda *trip: [on_north, aside])
     engine = FakeEngine([DIRECT, NORTH], [SOUTH])
     assert three_routes(engine).paths == [DIRECT, NORTH, SOUTH]
     assert engine.asked == 1
@@ -144,6 +172,7 @@ def test_build_path_keeps_each_stretch_at_its_own_speed():
         (["US 40", "I 70"], "I-70"),
         (["WY 210", "Happy Jack Road"], "WY-210"),
         (["1", "Trans-Canada Highway"], "Trans-Canada Highway"),
+        (["CN 3", "Crowsnest Highway"], "BC-3"),
         (["Main Street"], "Main Street"),
         ([], ""),
     ],

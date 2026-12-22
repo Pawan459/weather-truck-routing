@@ -31,9 +31,12 @@ def offset(point: Point, bearing_deg: float, miles: float) -> Point:
     return new_lat, lon + miles * sin(radians(bearing_deg)) / (MILES_PER_DEGREE * cos(mid_lat))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class Path:
-    """A drivable line with the miles and driving seconds reached at every point."""
+    """A drivable line with the miles and driving seconds reached at every point.
+
+    Compared by identity (`eq=False`): comparing thousands of points is slow and never needed.
+    """
 
     points: list[Point]
     miles: list[float]
