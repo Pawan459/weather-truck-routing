@@ -1,0 +1,68 @@
+"""One polite HTTP client for every upstream service."""
+
+import threading
+import time
+from urllib.parse import urlsplit
+
+import httpx
+from django.conf import settings
+
+from planner.errors import UpstreamError
+
+_client = httpx.Client(
+    timeout=httpx.Timeout(settings.UPSTREAM_TIMEOUT_SECONDS, connect=5),
+    headers={"User-Agent": settings.UPSTREAM_USER_AGENT, "X-Client-Id": settings.CLIENT_ID},
+)
+RETRY_PAUSES = (0.7, 2.0)
+_locks: dict[str, threading.Lock] = {}
+_last_call: dict[str, float] = {}
+
+
+def request_json(
+    service: str, method: str, url: str, min_gap: float = 0, **kwargs
+) -> httpx.Response:
+    """Send a request, waiting so calls to one host start at least `min_gap` seconds apart.
+
+    Dropped connections and 5xx answers are tried again after a pause. 4xx answers are
+    returned, because only the caller knows what they mean.
+    """
+    for pause in (*RETRY_PAUSES, None):
+        _wait_for_turn(urlsplit(url).netloc, min_gap)
+        try:
+            response = _client.request(method, url, **kwargs)
+        except httpx.TimeoutException as error:
+            raise UpstreamError(
+                "timeout", f"{service} took too long to answer. Try again."
+            ) from error
+        except httpx.HTTPError as error:
+            if pause is None:
+                raise UpstreamError(
+                    "unreachable", f"{service} cannot be reached. Try again."
+                ) from error
+        else:
+            if response.status_code == 429:
+                raise _busy(service, response)
+            if response.status_code < 500:
+                return response
+        if pause is not None:
+            time.sleep(pause)
+    raise UpstreamError("unavailable", f"{service} is not available right now. Try again.")
+
+
+def _busy(service: str, response: httpx.Response) -> UpstreamError:
+    wait = response.headers.get("Retry-After", "")
+    seconds = int(wait) if wait.isdigit() else 60
+    when = "in a minute" if seconds <= 90 else "later today"
+    return UpstreamError(
+        "busy", f"{service} has reached its free limit. Try again {when}.", seconds
+    )
+
+
+def _wait_for_turn(host: str, min_gap: float) -> None:
+    if not min_gap:
+        return
+    with _locks.setdefault(host, threading.Lock()):
+        wait = _last_call.get(host, 0) + min_gap - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _last_call[host] = time.monotonic()

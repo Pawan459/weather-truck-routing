@@ -1,0 +1,36 @@
+[project]
+name = "weather-truck-routing"
+version = "1.0.0"
+description = "Picks the safest truck route from hourly weather, load weight and travel time"
+requires-python = ">=3.14"
+dependencies = [
+    "django>=6.1.4,<6.2",
+    "djangorestframework>=3.18,<3.19",
+    "gunicorn",
+    "httpx",
+    "tzdata",
+    "tzfpy",
+    "whitenoise",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-django",
+    "ruff",
+]
+
+# Skip packages published in the last two weeks: most bad releases are caught by then.
+[tool.uv]
+exclude-newer = "14 days"
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "N", "RUF"]
