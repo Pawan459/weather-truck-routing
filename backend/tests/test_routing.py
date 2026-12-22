@@ -50,6 +50,11 @@ class FakeEngine:
         return self.detours.pop(0)
 
 
+@pytest.fixture(autouse=True)
+def every_waypoint_is_on_a_highway(monkeypatch):
+    monkeypatch.setattr(routing, "_main_roads_near", lambda points: points)
+
+
 def three_routes(engine):
     return routing._three_routes(engine, ORIGIN, DESTINATION)
 
@@ -75,7 +80,15 @@ def test_a_detour_over_twice_as_long_is_not_an_option():
 def test_fewer_than_three_roads_is_reported_not_hidden():
     engine = FakeEngine([DIRECT])
     assert three_routes(engine).paths == [DIRECT]
-    assert engine.asked == len(via_points(DIRECT))
+    assert engine.asked == routing.MAX_DETOUR_CALLS
+
+
+def test_a_waypoint_on_a_route_already_seen_is_skipped(monkeypatch):
+    on_north, aside = NORTH.at_mile(40)[0], (39.6, -104.0)
+    monkeypatch.setattr(routing, "_main_roads_near", lambda points: [on_north, aside])
+    engine = FakeEngine([DIRECT, NORTH], [SOUTH])
+    assert three_routes(engine).paths == [DIRECT, NORTH, SOUTH]
+    assert engine.asked == 1
 
 
 def test_overlap_and_doubling_back():
@@ -143,6 +156,9 @@ def test_routes_are_named_by_what_sets_them_apart():
     a = Path(DIRECT.points, [0, 100], [0, 1], [(0, "I-70"), (60, "US-6"), (95, "Main Street")])
     b = Path(DIRECT.points, [0, 100], [0, 1], [(0, "I-70"), (60, "CO-9")])
     assert name_routes([a, b]) == ["I-70 / US-6", "I-70 / CO-9"]
+    c = Path(DIRECT.points, [0, 100], [0, 1], [(0, "I-70"), (97, "CO-9")])
+    d = Path(DIRECT.points, [0, 100], [0, 1], [(0, "I-70"), (97, "US-6")])
+    assert name_routes([c, d]) == ["I-70 / CO-9", "I-70 / US-6"]
     assert name_routes([a, a]) == ["I-70, option 1", "I-70, option 2"]
 
 

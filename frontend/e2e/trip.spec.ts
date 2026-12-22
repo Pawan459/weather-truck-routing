@@ -54,8 +54,7 @@ test("plan a trip, read a checkpoint and move through the forecast", async ({ pa
   await slider.focus();
   for (let i = 0; i < 24; i++) await slider.press("ArrowRight");
   await expect(slider).toHaveAttribute("aria-valuetext", /24 hours after departure/);
-  await page.waitForTimeout(1000);
-  expect((await map.screenshot()).equals(before)).toBe(false);
+  await expect.poll(async () => (await map.screenshot()).equals(before)).toBe(false);
   expect(requests).toEqual([]);
   expect(problems).toEqual([]);
 });

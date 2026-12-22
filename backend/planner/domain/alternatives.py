@@ -38,17 +38,23 @@ def is_distinct(candidate: Path, chosen: list[Path], max_shared: float) -> bool:
     return all(shared_fraction(candidate, route) <= max_shared for route in chosen)
 
 
-def via_points(fastest: Path) -> list[Point]:
-    """Places to steer an extra route through: either side of the middle of the fastest one.
+def passes_near(path: Path, point: Point, miles: float = 1.0) -> bool:
+    return any(miles_between(point, other) <= miles for other in path.every(SAMPLE_MILES))
 
-    The distance grows with the trip: 10, 20 and 30 miles aside on a 100 mile trip.
+
+def via_points(fastest: Path) -> list[Point]:
+    """Places to steer an extra route through, most promising first.
+
+    They sit either side of the fastest route: at its middle, then a third and two thirds of
+    the way along. The distance grows with the trip: 10, 20 and 30 miles aside on a 100 mile
+    trip.
     """
     origin, destination = fastest.points[0], fastest.points[-1]
-    middle, _ = fastest.at_mile(fastest.total_miles / 2)
     across = bearing(origin, destination) + 90
     straight = miles_between(origin, destination)
-    return [
-        offset(middle, across, side * aside * straight)
-        for aside in (0.1, 0.2, 0.3)
-        for side in (1, -1)
-    ]
+    points = []
+    for along in (1 / 2, 1 / 3, 2 / 3):
+        start, _ = fastest.at_mile(fastest.total_miles * along)
+        for aside in (0.1, 0.2, 0.3):
+            points += [offset(start, across, side * aside * straight) for side in (1, -1)]
+    return points

@@ -36,7 +36,7 @@ export function duration(minutes: number): string {
 export const miles = (value: number) =>
   `${Math.round(value).toLocaleString("en-US")} mi`;
 
-export const pounds = (value: number) => `${value.toLocaleString("en-US")} lb`;
+export const pounds = (value: number) => `${value.toLocaleString("en-US")}\u00a0lb`;
 
 /** Shown as precisely as it is judged, so 0.098 in/hr never reads as "0.10, Low". */
 export function amount(condition: Condition, value: number): string {

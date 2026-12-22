@@ -66,7 +66,13 @@ def recommend(scores: list[RouteScore]) -> Recommendation:
         reason = f"{subject} No Travel weather at this departure time. Do not dispatch."
         return Recommendation(None, ranking, reason)
     runner_up = scores[ranking[1]] if len(ranking) > 1 else None
-    return Recommendation(ranking[0], ranking, _reason(best, runner_up))
+    reason = _reason(best, runner_up)
+    # People ask "why not the quickest one?", so answer that too when it did not come close.
+    fastest = min(scores, key=lambda route: route.travel_minutes)
+    if fastest not in (best, runner_up) and fastest.travel_minutes < best.travel_minutes:
+        saved = _duration(best.travel_minutes - fastest.travel_minutes)
+        reason += f" {fastest.name} would be {saved} faster, but {_drawback(best, fastest)}."
+    return Recommendation(ranking[0], ranking, reason)
 
 
 def _reason(best: RouteScore, other: RouteScore | None) -> str:
@@ -96,6 +102,17 @@ def _reason(best: RouteScore, other: RouteScore | None) -> str:
         saved = _duration(other.travel_minutes - best.travel_minutes)
         return f"Weather risk is equal, and {best.name} is {saved} faster than {other.name}."
     return f"{best.name} and {other.name} are equal on weather risk and travel time."
+
+
+def _drawback(best: RouteScore, other: RouteScore) -> str:
+    """The first preference on which a route loses to the winner."""
+    if other.has_no_travel:
+        return "it has No Travel weather"
+    if other.severe_miles > best.severe_miles:
+        return f"it has {other.severe_miles:g} Severe miles"
+    if other.high_miles > best.high_miles:
+        return f"it has {other.high_miles:g} High miles"
+    return f"its average risk is higher: {other.average_risk:.2f}"
 
 
 def _tied(what: str, miles: float) -> str:

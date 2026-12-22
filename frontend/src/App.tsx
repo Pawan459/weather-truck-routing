@@ -74,7 +74,7 @@ export function App() {
         {data && (
           <section aria-labelledby="results-heading">
             <h2 id="results-heading" ref={results} tabIndex={-1} className="visually-hidden">
-              {data.routes.length} routes from {data.trip.origin.label} to{" "}
+              {data.routes.length} {data.routes.length === 1 ? "route" : "routes"} from {data.trip.origin.label} to{" "}
               {data.trip.destination.label}
             </h2>
             <Verdict

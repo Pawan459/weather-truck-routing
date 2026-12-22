@@ -41,6 +41,12 @@ def test_a_time_repeated_in_autumn_means_the_first_one():
     assert parse_departure("2027-11-07T01:30", DENVER, now) == utc(2027, 11, 7, 7, 30)
 
 
+def test_an_exact_moment_is_kept():
+    # The page sends this for the heatmap. 08:30 UTC is the second 01:30 that morning.
+    now = utc(2027, 11, 6, 12)
+    assert parse_departure("2027-11-07T08:30:00.000Z", DENVER, now) == utc(2027, 11, 7, 8, 30)
+
+
 @pytest.mark.parametrize(
     ("text", "code"),
     [("2026-12-22T04:40", "departure_past"), ("2027-01-02T04:00", "departure_too_far")],

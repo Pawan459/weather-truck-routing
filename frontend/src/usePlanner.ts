@@ -37,12 +37,12 @@ export function usePlanner() {
       setHeatmap({ status: "idle" });
       const found = await load((s) => fetchPlan(trip, s), signal, setPlan);
       if (!found) return;
-      // Reuse the places and the departure the server settled on, so both views agree.
+      // Reuse the places and the exact moment the server settled on, so both views agree.
       lastTrip.current = {
         ...trip,
         origin: found.trip.origin,
         destination: found.trip.destination,
-        departure: found.trip.departure.local,
+        departure: new Date(found.trip.departure.at * 1000).toISOString(),
       };
       await loadHeatmap(lastTrip.current, signal);
     },

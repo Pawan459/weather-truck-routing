@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from django.core.cache import cache
 
-from planner.domain.alternatives import doubles_back, is_distinct, via_points
+from planner.domain.alternatives import doubles_back, is_distinct, passes_near, via_points
 from planner.domain.geometry import Path, Point, miles_between
 from planner.errors import NoRoadError, UpstreamError
 from planner.services.http import request_json
@@ -27,6 +27,7 @@ WANTED = 3
 VALHALLA_MAX_MILES = 900  # its limit is 1,500 km (932 miles) in a straight line
 MAX_SHARED = 0.8  # a route must have at least a fifth of its miles to itself
 MAX_SLOWDOWN = 2.0  # and take at most twice as long as the fastest
+MAX_DETOUR_CALLS = 6  # each costs about a second at the servers' allowed pace
 
 EMPTY_TRUCK_LB = 33_000  # typical tractor and empty trailer
 LB_PER_TONNE = 2204.62
@@ -68,22 +69,28 @@ def _three_routes(engine: Valhalla | Osrm, origin: Point, destination: Point) ->
             chosen.append(path)
     chosen = chosen[:WANTED]
 
-    fastest = min(chosen, key=lambda path: path.driving_seconds)
     detours = 0
-    for via in via_points(fastest):
-        if len(chosen) == WANTED:
-            break
-        try:
-            path = engine.through(origin, via, destination)
-        except NoRoadError, UpstreamError:
-            continue  # an extra option is not worth failing the whole plan
-        if (
-            path.driving_seconds <= MAX_SLOWDOWN * fastest.driving_seconds
-            and not doubles_back(path)
-            and is_distinct(path, chosen, MAX_SHARED)
-        ):
-            chosen.append(path)
-            detours += 1
+    if len(chosen) < WANTED:
+        fastest = min(chosen, key=lambda path: path.driving_seconds)
+        seen, calls = list(chosen), 0
+        for via in _main_roads_near(via_points(fastest)):
+            if len(chosen) == WANTED or calls == MAX_DETOUR_CALLS:
+                break
+            if any(passes_near(path, via) for path in seen):
+                continue  # it would only lead back to a route we have already seen
+            calls += 1
+            try:
+                path = engine.through(origin, via, destination)
+            except NoRoadError, UpstreamError:
+                continue  # an extra option is not worth failing the whole plan
+            seen.append(path)
+            if (
+                path.driving_seconds <= MAX_SLOWDOWN * fastest.driving_seconds
+                and not doubles_back(path)
+                and is_distinct(path, chosen, MAX_SHARED)
+            ):
+                chosen.append(path)
+                detours += 1
     chosen.sort(key=lambda path: path.driving_seconds)
     return RouteSet(chosen, engine.truck_profile, detours)
 
@@ -98,7 +105,9 @@ class Valhalla:
         return self._route([_location(origin), _location(destination)], alternates=WANTED - 1)
 
     def through(self, origin: Point, via: Point, destination: Point) -> Path:
-        return self._route([_location(origin), _main_road_near(via), _location(destination)])[0]
+        return self._route(
+            [_location(origin), {**_location(via), "type": "through"}, _location(destination)]
+        )[0]
 
     def _route(self, locations: list[dict], alternates: int = 0) -> list[Path]:
         body = {
@@ -137,8 +146,7 @@ class Osrm:
         return self._route([origin, destination], {"alternatives": WANTED})
 
     def through(self, origin: Point, via: Point, destination: Point) -> Path:
-        snapped = _snap_to_main_road(via)
-        return self._route([origin, snapped, destination], {"continue_straight": "true"})[0]
+        return self._route([origin, via, destination], {"continue_straight": "true"})[0]
 
     def _route(self, points: list[Point], options: dict) -> list[Path]:
         coordinates = ";".join(f"{lon:.5f},{lat:.5f}" for lat, lon in points)
@@ -224,21 +232,22 @@ def road_name(names: list[str]) -> str:
 def name_routes(paths: list[Path]) -> list[str]:
     """Name each route by its longest road and the road that sets it apart from the others."""
     usage = [_miles_by_road(path) for path in paths]
-    names = []
-    for i, (path, mine) in enumerate(zip(paths, usage, strict=True)):
+    short, long = [], []
+    for i, mine in enumerate(usage):
         others = usage[:i] + usage[i + 1 :]
-
-        def own_miles(road: str, mine=mine, others=others) -> float:
-            return mine[road] - max((other.get(road, 0) for other in others), default=0)
-
+        # Miles on each road beyond what any other route drives on it.
+        own = {
+            road: miles - max((other.get(road, 0) for other in others), default=0)
+            for road, miles in mine.items()
+        }
         main = max(mine, key=mine.get, default="Local roads")
-        marker = max((road for road in mine if road != main), key=own_miles, default=None)
-        if marker and own_miles(marker) > 0.05 * path.total_miles:
-            names.append(f"{main} / {marker}")
-        else:
-            names.append(main)
-    repeated = {name for name in names if names.count(name) > 1}
-    return [f"{name}, option {i}" if name in repeated else name for i, name in enumerate(names, 1)]
+        marker = max((road for road in own if road != main), key=own.get, default=None)
+        both = f"{main} / {marker}" if marker and own[marker] > 1 else main
+        short.append(both if both != main and own[marker] > 0.05 * sum(mine.values()) else main)
+        long.append(both)
+    # A second road too short to mention still helps when two names would be the same.
+    names = [long[i] if short.count(name) > 1 else name for i, name in enumerate(short)]
+    return [f"{n}, option {i}" if names.count(n) > 1 else n for i, n in enumerate(names, 1)]
 
 
 def _miles_by_road(path: Path) -> dict[str, float]:
@@ -253,22 +262,21 @@ def _location(point: Point) -> dict:
     return {"lat": point[0], "lon": point[1]}
 
 
-def _main_road_near(point: Point) -> dict:
-    """A waypoint on a highway, never a farm track, passed without a U-turn."""
-    return {**_location(point), "type": "through", "search_filter": {"min_road_class": "trunk"}}
+def _main_roads_near(points: list[Point]) -> list[Point]:
+    """Move each point to the nearest highway, in one call, so no detour uses a farm track.
 
-
-def _snap_to_main_road(point: Point) -> Point:
-    """OSRM cannot ask for a highway, so Valhalla finds one. If it cannot, keep the point."""
-    body = {"locations": [_main_road_near(point)], "costing": "truck", "verbose": False}
+    Points with no highway within 35 km are dropped. If the lookup fails, they are used as is.
+    """
+    places = [{**_location(p), "search_filter": {"min_road_class": "primary"}} for p in points]
+    body = {"locations": places, "costing": "truck", "verbose": False}
     try:
         response = request_json(
             "The routing service", "POST", f"{VALHALLA}/locate", MIN_GAP, json=body
         )
-        edge = response.json()[0]["edges"][0]
-        return edge["correlated_lat"], edge["correlated_lon"]
-    except UpstreamError, LookupError, TypeError:
-        return point
+        found = [place["edges"][0] for place in response.json() if place.get("edges")]
+        return [(edge["correlated_lat"], edge["correlated_lon"]) for edge in found]
+    except UpstreamError, LookupError, TypeError, AttributeError:
+        return points
 
 
 def _no_road() -> NoRoadError:

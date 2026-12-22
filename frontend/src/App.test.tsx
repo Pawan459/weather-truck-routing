@@ -74,7 +74,7 @@ test("the heatmap is asked for the exact departure the plan used", async () => {
   await screen.findByText(/^Take Route B/);
   expect(sent[1]).toMatchObject({
     path: "heatmap",
-    body: { departure: "2026-12-22T07:30", origin: openPlan.trip.origin },
+    body: { departure: "2026-12-22T07:30:00.000Z", origin: openPlan.trip.origin },
   });
   expect(await screen.findByRole("slider", { name: "Forecast hour" })).toBeEnabled();
 });

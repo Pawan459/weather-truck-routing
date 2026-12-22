@@ -72,6 +72,13 @@ def test_units_are_requested_and_showers_count_as_rain(monkeypatch):
     assert found[(40.0, -100.0)].rain == pytest.approx([0.1, 0.7, 0.3])
 
 
+def test_adding_showers_never_moves_a_value_off_a_band_edge(monkeypatch):
+    assert 0.01 + 0.09 < 0.1  # what plain addition gives
+    body = answer(rain=[0.01, 0.0, 0.0], showers=[0.09, 0.0, 0.0])
+    upstream(monkeypatch, httpx.Response(200, json=body))
+    assert get_forecasts([(40, -100)], START, START + HOUR)[(40, -100)].rain[0] == 0.1
+
+
 def test_an_answer_in_the_wrong_unit_is_refused(monkeypatch):
     body = answer(units={**weather.UNITS, "snowfall": "cm"})
     upstream(monkeypatch, httpx.Response(200, json=body))

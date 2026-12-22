@@ -123,8 +123,10 @@ def _read(place: dict) -> Forecast:
     wrong = {name: units.get(name) for name, unit in UNITS.items() if units.get(name) != unit}
     if wrong:
         raise UpstreamError("weather_units", f"{SERVICE} answered in unexpected units: {wrong}.")
+    # The service gives three decimals. Rounding the sum keeps 0.01 + 0.09 at exactly 0.10,
+    # where the Moderate band starts, instead of 0.09999999999999999.
     rain = [
-        None if steady is None else steady + (showers or 0)
+        None if steady is None else round(steady + (showers or 0), 3)
         for steady, showers in zip(hourly["rain"], hourly["showers"], strict=True)
     ]
     return Forecast(

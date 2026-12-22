@@ -33,6 +33,16 @@ def test_travel_time_decides_last():
     assert result.reason == "Weather risk is equal, and B is 30 min faster than C."
 
 
+def test_a_faster_route_that_lost_is_explained():
+    result = recommend(
+        [route("A", high=10.3, minutes=233), route("B", minutes=277), route("C", minutes=286)]
+    )
+    assert result.reason == (
+        "Weather risk is equal, and B is 9 min faster than C. "
+        "A would be 44 min faster, but it has 10.3 High miles."
+    )
+
+
 def test_a_full_tie_keeps_the_first_route_and_says_so():
     result = recommend([route("A"), route("B")])
     assert result.winner == 0
