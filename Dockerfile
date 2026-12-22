@@ -6,17 +6,18 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-FROM ghcr.io/astral-sh/uv:python3.14-trixie-slim
+FROM ghcr.io/astral-sh/uv:python3.15-trixie-slim
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never PYTHONUNBUFFERED=1
 WORKDIR /app/backend
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev --no-cache
-COPY backend/config ./config
-COPY backend/planner ./planner
-COPY backend/gunicorn.conf.py ./
-COPY --from=frontend /app/dist /app/frontend/dist
 RUN useradd --system app
 USER app
+# Owned by app, because a file that only its owner can read keeps that mode in the image.
+COPY --chown=app backend/gunicorn.conf.py ./
+COPY --chown=app backend/config ./config
+COPY --chown=app backend/planner ./planner
+COPY --chown=app --from=frontend /app/dist /app/frontend/dist
 ENV PORT=8000
 EXPOSE 8000
 CMD [".venv/bin/gunicorn", "config.wsgi"]
