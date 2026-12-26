@@ -1,6 +1,6 @@
 # Hosting
 
-The app is one container. Django serves the API and the built React app on one address, so there
+The app is one process. Django serves the API and the built React app on one address, so there
 is one thing to deploy and no cross-origin setup. It needs no database, keys or secrets.
 
 ## Options
@@ -9,7 +9,7 @@ Checked against each host's own documentation on 22 December 2026.
 
 | | Render, free | Vercel, Hobby | Google Cloud Run |
 | --- | --- | --- | --- |
-| Fits this repository | As it is: `Dockerfile` and `render.yaml` | Needs work: two services and routing between them | As it is: `Dockerfile` |
+| Fits this repository | As it is: `render.yaml` and `build.sh` | Needs work: two services and routing between them | Needs a container image |
 | Size | 0.1 CPU, 512 MB | 1 vCPU, 2 GB | You choose |
 | When idle | Sleeps after 15 minutes, then takes about a minute to wake | Starts on demand | Starts on demand |
 | Free allowance | 750 hours a month | 4 CPU hours a month | 180,000 vCPU seconds a month |
@@ -39,6 +39,6 @@ limit is only for the minute. If it keeps failing, deploy to another Render regi
 
 ## Expected speed
 
-Measured in a local container held to Render's free size, 0.1 CPU and 512 MB, not on Render
+Measured locally, limited to Render's free size, 0.1 CPU and 512 MB, not on Render
 itself. Denver to Salt Lake City took 7.4 seconds the first time and 0.7 seconds from the cache.
 New York to Los Angeles took 23.5 seconds the first time. The app then held 213 MB of memory.

@@ -27,8 +27,8 @@ npm run dev                                    # http://127.0.0.1:5173
 Or run the production build, with Django serving the React app:
 
 ```sh
-docker build -t weather-truck-routing .
-docker run --rm -p 8000:8000 weather-truck-routing
+./build.sh
+cd backend && .venv/bin/gunicorn config.wsgi   # http://127.0.0.1:8000
 ```
 
 The trip is kept in the page address, so a reload plans it again and a link to it can be sent.
