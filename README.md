@@ -4,7 +4,14 @@ Enter an origin, a destination, a departure time and a load weight. The app comp
 routes, checks the hourly forecast at the time the truck reaches each checkpoint, and says which
 route to take and why.
 
-![The app comparing three routes from Dallas to Little Rock](docs/screenshot.png)
+![The app comparing three routes from Medford to Redding: the route to take and why on the left, the map with weather shading and the 48-hour slider on the right](docs/screenshot.png)
+
+<details>
+<summary>On a phone</summary>
+
+<img src="docs/screenshot-phone.png" width="300" alt="The same trip on a phone: map, routes, slider and legend">
+
+</details>
 
 React 19, TypeScript and MapLibre on the front. Django 6 and Django REST Framework on the back.
 There is no database, and no API keys are needed.
@@ -39,7 +46,20 @@ The trip is kept in the page address, so a reload plans it again and a link to i
 
 ## How a plan is made
 
-`backend/planner/plan.py` is the main flow. Read `make_plan` first.
+```mermaid
+flowchart LR
+  trip([Trip and load]) --> routes[Three different<br>routes]
+  routes --> times[Checkpoints and<br>arrival times]
+  times --> weather[Forecast for<br>that hour]
+  weather --> risk[Risk of each<br>checkpoint]
+  risk --> best{Any route without<br>No Travel?}
+  best -- yes --> take([Take the best route,<br>and why])
+  best -- no --> later([Do not go. First<br>open departure])
+  valhalla[(Valhalla,<br>OSRM)] -.-> routes
+  meteo[(Open-Meteo)] -.-> weather
+```
+
+`backend/planner/plan.py` is this flow. Read `make_plan` first.
 
 1. **Three routes.** Valhalla's truck profile gets the truck's weight and a 65 mph top speed. It
    offers up to three routes, but some are near copies. If fewer than three mostly use different
@@ -53,13 +73,18 @@ The trip is kept in the page address, so a reload plans it again and a link to i
 3. **Weather.** There is a checkpoint every 10, 25 or 50 miles. Each one uses the forecast for the
    hour the truck gets there. Wind comes from the nearest hour. Rain and snow come from the hour
    the truck is in, because Open-Meteo stamps those totals at the end of the hour.
+
+   ![For a truck that arrives at 2:20 PM, wind comes from 2:00 PM and rain from the total stamped 3:00 PM](docs/forecast-hour.svg)
 4. **Risk.** `domain/risk.py` holds the rules. A checkpoint is as risky as its worst condition.
-5. **Recommendation.** `domain/recommend.py` compares our four preferences strictly in
-   order.
+   Only wind depends on the load.
+
+   ![Wind bands for three loads. Over 30,000 lb No Travel starts at 45 mph, and over 40,000 lb Severe starts at 35 mph](docs/wind-bands.svg)
+5. **Recommendation.** `domain/recommend.py` compares four preferences strictly in order: fewest
+   Severe miles, fewest High miles, lowest average risk, shortest travel time.
 
 The heatmap is a grid of forecasts along all three routes. The browser loads all 49 hours once, as
-one stack of small images per layer on the graphics card. Moving the slider changes one number, so nothing
-is fetched or parsed while dragging. See `frontend/src/map/heatLayer.ts`.
+one stack of small images per layer on the graphics card. Moving the slider changes one number, so
+nothing is fetched or parsed while dragging. See `frontend/src/map/heatLayer.ts`.
 
 ## Edge cases and what we chose
 
@@ -79,6 +104,37 @@ is fetched or parsed while dragging. See `frontend/src/map/heatLayer.ts`.
 
 "Strictly in order" has a cost: a route with slightly lower average risk wins even if it is much
 slower. The page states the extra time, so a dispatcher can disagree.
+
+## Benchmarks
+
+Measured on 27 December 2026 on a Mac with an M5 Pro that was busy with other work, so an idle
+machine does better. Nothing was measured on the host yet.
+
+![Where the first plan's time goes, for three trips. Most of it is waiting for the free routing services](docs/benchmark.svg)
+
+| Trip | First plan | Routing | Pause | Weather | Our code | Same trip again | Heatmap |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Medford to Redding, 150 miles | 8.7 s | 3.7 s | 4.0 s | 0.7 s | 0.3 s | 0.5 s | 1.7 s |
+| Denver to Salt Lake City, 526 miles | 6.2 s | 2.8 s | 0.7 s | 1.0 s | 1.8 s | 1.3 s | 1.6 s |
+| Chicago to Dallas, 961 miles | 12.0 s | 5.4 s | 1.8 s | 1.2 s | 3.7 s | 1.3 s | 2.5 s |
+
+The free routing servers allow one request a second, which is the pause. The short trip waits
+longest there, because it needed the most detours to find three different routes. Run it yourself
+with `cd backend && uv run python -m tests.benchmark`.
+
+| Smoothness in Chrome, 1440 x 900 | Frames | Median | Slowest | Over 20 ms |
+| --- | --- | --- | --- | --- |
+| Dragging the slider for 4 s | 242 | 16.7 ms | 18.0 ms | 0 |
+| Playing the forecast for 12 s | 724 | 16.7 ms | 17.8 ms | 0 |
+
+One frame at 60 a second is 16.7 ms. An earlier 4 s of playing had 6 frames over 20 ms, the slowest
+640 ms, while other programs were using the processor.
+
+| Load | Result |
+| --- | --- |
+| First screen, compressed | 129 kB: page, styles and font. The map follows with 454 kB. |
+| Memory after a coast-to-coast trip | About 100 MB |
+| Health check while 8 slow trips are planned | 0.01 s. It was 53 s before trips were limited to 5 at once. |
 
 ## Limits
 

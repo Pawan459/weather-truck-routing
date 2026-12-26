@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 744 228" width="744" height="228" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<title id="t">The same wind is worse for a heavier load</title>
+<desc id="d">Wind bands for three loads. Up to 30,000 pounds: Low under 25 mph, Moderate from 25, High from 35, Severe from 45, No Travel from 55. Over 30,000 pounds No Travel starts at 45. Over 40,000 pounds Severe also starts at 35.</desc>
+<rect width="744" height="228" rx="10" fill="#ffffff"/>
+<text x="24" y="34" font-size="18" fill="#14202b" text-anchor="start" font-weight="700">The same wind is worse for a heavier load</text>
+<text x="24" y="78" font-size="14" fill="#14202b" text-anchor="start" font-weight="600">Up to 30,000 lb</text>
+<rect x="160" y="56" width="213" height="34" rx="3" fill="#1a9484"/>
+<text x="266.5" y="78" font-size="13" fill="#14202b" text-anchor="middle" font-weight="650">Low</text>
+<rect x="375" y="56" width="84" height="34" rx="3" fill="#e3a81a"/>
+<text x="417" y="78" font-size="13" fill="#14202b" text-anchor="middle" font-weight="650">Moderate</text>
+<rect x="461" y="56" width="84" height="34" rx="3" fill="#d9611e"/>
+<text x="503" y="78" font-size="13" fill="#14202b" text-anchor="middle" font-weight="650">High</text>
+<rect x="547" y="56" width="84" height="34" rx="3" fill="#b3202e"/>
+<text x="589" y="78" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="650">Severe</text>
+<rect x="633" y="56" width="84" height="34" rx="3" fill="#5b1a66"/>
+<text x="675" y="78" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="650">No Travel</text>
+<text x="24" y="124" font-size="14" fill="#14202b" text-anchor="start" font-weight="600">Over 30,000 lb</text>
+<rect x="160" y="102" width="213" height="34" rx="3" fill="#1a9484"/>
+<text x="266.5" y="124" font-size="13" fill="#14202b" text-anchor="middle" font-weight="650">Low</text>
+<rect x="375" y="102" width="84" height="34" rx="3" fill="#e3a81a"/>
+<text x="417" y="124" font-size="13" fill="#14202b" text-anchor="middle" font-weight="650">Moderate</text>
+<rect x="461" y="102" width="84" height="34" rx="3" fill="#d9611e"/>
+<text x="503" y="124" font-size="13" fill="#14202b" text-anchor="middle" font-weight="650">High</text>
+<rect x="547" y="102" width="170" height="34" rx="3" fill="#5b1a66"/>
+<text x="632" y="124" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="650">No Travel</text>
+<text x="24" y="170" font-size="14" fill="#14202b" text-anchor="start" font-weight="600">Over 40,000 lb</text>
+<rect x="160" y="148" width="213" height="34" rx="3" fill="#1a9484"/>
+<text x="266.5" y="170" font-size="13" fill="#14202b" text-anchor="middle" font-weight="650">Low</text>
+<rect x="375" y="148" width="84" height="34" rx="3" fill="#e3a81a"/>
+<text x="417" y="170" font-size="13" fill="#14202b" text-anchor="middle" font-weight="650">Moderate</text>
+<rect x="461" y="148" width="84" height="34" rx="3" fill="#b3202e"/>
+<text x="503" y="170" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="650">Severe</text>
+<rect x="547" y="148" width="170" height="34" rx="3" fill="#5b1a66"/>
+<text x="632" y="170" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="650">No Travel</text>
+<text x="160" y="212" font-size="12" fill="#55636f" text-anchor="start" font-weight="400">0 mph</text>
+<text x="375" y="212" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">25</text>
+<text x="461" y="212" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">35</text>
+<text x="547" y="212" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">45</text>
+<text x="633" y="212" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">55</text>
+</svg>

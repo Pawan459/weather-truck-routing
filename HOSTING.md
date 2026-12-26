@@ -47,12 +47,6 @@ limit is only for the minute. If it keeps failing, deploy to another Render regi
 
 ## Expected speed
 
-Measured on 26 December 2026 on a Mac with an M5 Pro, not on Render, whose free plan is slower.
-
-| Trip | First plan | Same trip again | Heatmap |
-| --- | --- | --- | --- |
-| Dallas to Little Rock | 6.1 s | 0.2 s | 0.9 s |
-| Los Angeles to New York | 22.3 s | not measured | 5.3 s |
-
-Most of the first plan is waiting: the free routing servers allow one request a second. After these
-trips the app held about 100 MB of memory.
+The [benchmarks](README.md#benchmarks) were measured on a Mac. Render's free plan has a tenth of a
+processor, so expect our own part of each plan to take longer there. The app needs about 100 MB of
+the plan's 512 MB.

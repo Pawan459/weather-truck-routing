@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 744 258" width="744" height="258" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<title id="t">Which forecast hour counts for a truck that arrives at 2:20 PM</title>
+<desc id="d">Wind uses the nearest hour, 2:00 PM. Rain and snow use the total stamped 3:00 PM, because it covers 2:00 to 3:00 PM.</desc>
+<rect width="744" height="258" rx="10" fill="#ffffff"/>
+<text x="24" y="34" font-size="18" fill="#14202b" text-anchor="start" font-weight="700">The truck arrives at 2:20 PM. Which forecast values count?</text>
+<line x1="100" x2="100" y1="78" y2="196" stroke="#d5dce2"/>
+<text x="100" y="214" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">1:00 PM</text>
+<line x1="296" x2="296" y1="78" y2="196" stroke="#d5dce2"/>
+<text x="296" y="214" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">2:00 PM</text>
+<line x1="492" x2="492" y1="78" y2="196" stroke="#d5dce2"/>
+<text x="492" y="214" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">3:00 PM</text>
+<line x1="688" x2="688" y1="78" y2="196" stroke="#d5dce2"/>
+<text x="688" y="214" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">4:00 PM</text>
+<text x="24" y="98" font-size="13" fill="#14202b" text-anchor="start" font-weight="600">Wind</text>
+<text x="24" y="156" font-size="13" fill="#14202b" text-anchor="start" font-weight="600">Rain</text>
+<circle cx="100" cy="94" r="8" fill="#ffffff" stroke="#55636f" stroke-width="2"/>
+<circle cx="296" cy="94" r="8" fill="#257de0" stroke="#257de0" stroke-width="2"/>
+<circle cx="492" cy="94" r="8" fill="#ffffff" stroke="#55636f" stroke-width="2"/>
+<circle cx="688" cy="94" r="8" fill="#ffffff" stroke="#55636f" stroke-width="2"/>
+<text x="282" y="98" font-size="12" fill="#14202b" text-anchor="end" font-weight="600">nearest hour</text>
+<line x1="361.333" x2="361.333" y1="62" y2="196" stroke="#14202b" stroke-width="2"/>
+<text x="361.333" y="56" font-size="13" fill="#14202b" text-anchor="middle" font-weight="700">2:20 PM</text>
+<rect x="102" y="134" width="192" height="36" rx="4" fill="#eef1f4"/>
+<text x="198" y="157" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">total stamped 2:00 PM</text>
+<rect x="298" y="134" width="192" height="36" rx="4" fill="#257de0"/>
+<text x="394" y="157" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">total stamped 3:00 PM</text>
+<rect x="494" y="134" width="192" height="36" rx="4" fill="#eef1f4"/>
+<text x="590" y="157" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">total stamped 4:00 PM</text>
+<text x="24" y="240" font-size="13" fill="#55636f" text-anchor="start" font-weight="400">The service stamps rain and snow at the end of the hour they fell in, so the 3:00 PM value is the right one.</text>
+</svg>
