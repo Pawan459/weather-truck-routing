@@ -8,6 +8,7 @@ import { TripForm } from "./components/TripForm";
 import { TripSummary } from "./components/TripSummary";
 import { Verdict } from "./components/Verdict";
 import type { TripMap } from "./map/tripMap";
+import { fromLink, toLink } from "./tripLink";
 import { usePlanner } from "./usePlanner";
 
 // The map library is large, so the form is ready to use while it loads.
@@ -25,7 +26,8 @@ export function App() {
   const [theme, toggleTheme] = useTheme();
   const [chosen, setChosen] = useState<Selection | null>(null);
   const [editing, setEditing] = useState<Plan | null>(null);
-  const [request, setRequest] = useState<TripRequest | null>(null);
+  const [request, setRequest] = useState(() => fromLink(window.location.search));
+  const linked = useRef(request);
   const map = useRef<TripMap>(null);
   const results = useRef<HTMLHeadingElement>(null);
   const stage = useRef<HTMLElement>(null);
@@ -41,8 +43,14 @@ export function App() {
     if (data) results.current?.focus();
   }, [data]);
 
+  // Opened from a link, or reloaded: plan that trip at once.
+  useEffect(() => {
+    if (linked.current) void submit(linked.current);
+  }, [submit]);
+
   const planTrip = (trip: TripRequest) => {
     setRequest(trip);
+    window.history.replaceState(null, "", toLink(trip));
     void submit(trip);
   };
   const select = (routeId: string, index: number | null = null) => {

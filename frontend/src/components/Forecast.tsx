@@ -54,7 +54,7 @@ export function Forecast({ heatmap, rules, map, onRetry }: Props) {
           {times ? (
             <>
               <strong>{fullTime(times[hour]!)}</strong>
-              <span>{hour ? `Departure + ${hour} h` : "Departure"}</span>
+              <span>{hour ? `Departure + ${hour} h` : "Hour of departure"}</span>
             </>
           ) : (
             <Status heatmap={heatmap} onRetry={onRetry} />

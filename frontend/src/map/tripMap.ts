@@ -191,8 +191,11 @@ export class TripMap {
     for (const risk of RISKS) {
       map.addImage(`risk-${risk}`, drawRisk(risk, colors[risk]!, dark), { pixelRatio: 3 });
     }
-    const names = map.getStyle().layers.filter((layer) => layer.type === "symbol");
-    const labels = names[0]?.id;
+    const { layers } = map.getStyle();
+    const names = layers.filter((layer) => layer.type === "symbol");
+    // Above every road, below the place names. The dark style also has a few names between its
+    // roads, so the first name is too low: its roads would cover our routes.
+    const labels = layers[layers.findLastIndex((layer) => layer.type !== "symbol") + 1]?.id;
     // The dark style's place names are too faint to read at a glance.
     if (dark) for (const { id } of names) map.setPaintProperty(id, "text-color", "#aab7c2");
     map.addSource("routes", { type: "geojson", data: NOTHING });

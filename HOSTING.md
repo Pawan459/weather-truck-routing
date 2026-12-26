@@ -23,10 +23,10 @@ Not suitable: PythonAnywhere's free accounts can only reach sites on its own all
 
 ## Deploy to Render
 
-1. Push this repository to GitHub.
-2. In Render, choose **New**, then **Blueprint**, and pick the repository.
-3. Confirm the plan says **Free** and apply it.
-4. When it is live, open `/api/health`, which should answer `{"status":"ok"}`. Then plan a trip.
+1. Open <https://render.com/deploy?repo=https://github.com/Pawan459/weather-truck-routing> and sign in.
+   Render reads `render.yaml` from this repository, so nothing has to be filled in.
+2. Check that the plan is **Free** and confirm. The build takes a few minutes.
+3. When it is live, open `/api/health`, which answers `{"status":"ok"}`. Then plan a trip.
 
 Optional: set `CLIENT_ID` to the app's address, so the map services know who is calling.
 

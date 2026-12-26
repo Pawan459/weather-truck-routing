@@ -12,6 +12,7 @@ let sent: { path: string; body: Record<string, unknown> }[];
 
 beforeEach(() => {
   sent = [];
+  window.history.replaceState(null, "", "/");
   answers = { places: [], plan: [], heatmap: [] };
   vi.stubGlobal("fetch", async (url: string, options?: RequestInit) => {
     const path = url.split("/api/")[1]!.split("?")[0]!;
@@ -66,6 +67,22 @@ test("sends the trip and opens on the recommended route", async () => {
 
   await user.click(within(cards[0]!).getByRole("button"));
   expect(screen.getByRole("heading", { name: "Checkpoints on Route A" })).toBeVisible();
+});
+
+test("a reload plans the same trip again", async () => {
+  answers.plan = [{ status: 200, body: openPlan }];
+  await submitTrip();
+  await screen.findByText(/^Take Route B/);
+  cleanup();
+  sent = [];
+
+  render(<App />);
+  expect(await screen.findByText(/^Take Route B/)).toBeVisible();
+  expect(sent[0]!.body).toMatchObject({
+    origin: { label: "Cheyenne" },
+    destination: { label: "Laramie" },
+    interval_miles: 10,
+  });
 });
 
 test("the heatmap is asked for the exact departure the plan used", async () => {

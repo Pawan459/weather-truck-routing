@@ -94,7 +94,7 @@ button {
 /* Layout: the answer and the table scroll on the left, the map stays put on the right. */
 .app {
   display: grid;
-  grid-template-columns: 448px minmax(0, 1fr);
+  grid-template-columns: 472px minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   min-height: 100dvh;
   background: var(--surface);
@@ -502,7 +502,7 @@ h1 {
 }
 .checkpoints th, .checkpoints td {
   text-align: left;
-  padding: 0 8px 0 0;
+  padding: 0 6px 0 0;
   height: 36px;
   white-space: nowrap;
   border-bottom: 1px solid var(--line);
@@ -742,6 +742,9 @@ h1 {
   cursor: pointer;
   touch-action: pan-y;
 }
+.track input:focus-visible {
+  outline-offset: -7px; /* the input is taller than it looks; keep the ring off the hours below */
+}
 .ticks {
   display: flex;
   justify-content: space-between;
@@ -802,6 +805,21 @@ h1 {
   /* Always two lines. Wrapping only for some hours would move the slider while it is dragged. */
   .forecast-time {
     flex-direction: column;
+  }
+}
+
+/* All six columns fit a phone: only the arrival with a day or a time zone takes a second line. */
+@media (max-width: 480px) {
+  .checkpoints table {
+    font-size: 0.8125rem;
+  }
+  .checkpoints th, .checkpoints td {
+    padding-right: 4px;
+  }
+  .checkpoints tbody td:nth-child(2) {
+    min-width: 4.4em;
+    white-space: normal;
+    line-height: 1.2;
   }
 }
 

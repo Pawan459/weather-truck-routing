@@ -31,7 +31,11 @@ docker build -t weather-truck-routing .
 docker run --rm -p 8000:8000 weather-truck-routing
 ```
 
-[HOSTING.md](HOSTING.md) covers putting it online.
+The trip is kept in the page address, so a reload plans it again and a link to it can be sent.
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Pawan459/weather-truck-routing)
+
+`render.yaml` holds the whole setup, on the free plan. [HOSTING.md](HOSTING.md) has the details.
 
 ## How a plan is made
 
