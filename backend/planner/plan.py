@@ -9,20 +9,19 @@ from zoneinfo import ZoneInfo
 from planner.domain.corridor import Corridor, build_corridor
 from planner.domain.geometry import Path, Point, miles_between
 from planner.domain.recommend import Recommendation, RouteScore, recommend, score
-from planner.domain.risk import Assessment, Severity, Weather, assess, severity
+from planner.domain.risk import Assessment, Weather, assess, severity
 from planner.domain.schedule import (
     HOUR,
     Checkpoint,
     Stop,
     driving_done,
-    elapsed,
     place_checkpoints,
     rest_stops,
 )
 from planner.errors import PlanError, UpstreamError
 from planner.services.places import Place
 from planner.services.routing import RouteSet, find_routes, name_routes
-from planner.services.weather import Forecast, forecast_end, get_forecasts, place_key
+from planner.services.weather import forecast_end, get_forecasts, place_key
 
 ROUTE_IDS = "ABC"
 INTERVALS = (10, 25, 50)
@@ -80,8 +79,8 @@ class Plan:
 @dataclass(frozen=True)
 class Heatmap:
     corridor: Corridor
-    start: int  # UTC seconds of the first frame, on the hour
-    frames: list[list[Severity]]  # per node, one entry per hour
+    times: range  # UTC seconds of each frame, on the hour
+    frames: list[list[dict[str, float]]]  # per node, the severity of each layer at each time
 
 
 def parse_departure(text: str | None, origin: Place, now: float | None = None) -> float:
@@ -116,7 +115,6 @@ def parse_departure(text: str | None, origin: Place, now: float | None = None) -
 
 def make_plan(trip: Trip) -> Plan:
     route_set = _routes_for(trip)
-    names = name_routes(route_set.paths)
     stops = [rest_stops(path.driving_seconds, trip.solo_driver) for path in route_set.paths]
     interval, checkpoints = _checkpoints_within_allowance(route_set.paths, stops, trip)
 
@@ -129,66 +127,43 @@ def make_plan(trip: Trip) -> Plan:
         )
     forecasts = get_forecasts(points, trip.departure, end)
 
-    scored = [_score_checkpoints(marks, forecasts, trip, trip.departure) for marks in checkpoints]
-    if any(marks is None for marks in scored):
-        raise UpstreamError(
-            "weather_gap", "The weather service has no forecast for part of this trip. Try again."
-        )
-    routes = [
-        PlannedRoute(
-            name=name,
-            path=path,
-            stops=rests,
-            checkpoints=marks,
-            score=_score_route(i, marks),
-        )
-        for i, (name, path, rests, marks) in enumerate(
-            zip(names, route_set.paths, stops, scored, strict=True)
-        )
-    ]
-    recommendation = recommend([route.score for route in routes])
+    scored, scores = _score_routes(checkpoints, forecasts, trip, trip.departure)
+    recommendation = recommend(scores)
     later = None
     if recommendation.winner is None:
         later = _next_open_departure(checkpoints, forecasts, trip)
+    names = name_routes(route_set.paths)
+    parts = zip(names, route_set.paths, stops, scored, scores, strict=True)
+    routes = [PlannedRoute(*route) for route in parts]
     return Plan(trip, routes, recommendation, later, interval, route_set)
 
 
 def make_heatmap(trip: Trip) -> Heatmap:
     """Severity at every corridor node for the 48 hours that follow departure."""
     corridor = build_corridor(_routes_for(trip).paths)
-    start = int(trip.departure // HOUR) * HOUR
     points = [corridor.point(node) for node in corridor.nodes]
-    forecasts = get_forecasts(points, start, start + HEATMAP_HOURS * HOUR)
+    times = _heatmap_times(trip.departure)
+    forecasts = get_forecasts(points, times[0], times[-1])
     frames = []
     for point in points:
-        forecast = forecasts[place_key(point)]
-        hours = [forecast.at(start + hour * HOUR) for hour in range(HEATMAP_HOURS + 1)]
+        hours = [forecasts[place_key(point)].at(time) for time in times]
         if None in hours:
             raise UpstreamError("weather_gap", "The heatmap forecast is incomplete. Try again.")
         frames.append([severity(weather, trip.load_lb) for weather in hours])
-    return Heatmap(corridor, start, frames)
+    return Heatmap(corridor, times, frames)
 
 
-def hourly_positions(route: PlannedRoute, departure: float) -> list[tuple]:
+def hourly_positions(route: PlannedRoute, departure: float) -> list[Point]:
     """Where the truck is at each heatmap hour, so the map can show it under the weather."""
-    start = departure // HOUR * HOUR
-    positions = []
-    for hour in range(HEATMAP_HOURS + 1):
-        since_departure = max(start + hour * HOUR - departure, 0)
-        positions.append(route.path.at_second(driving_done(since_departure, route.stops)))
-    return positions
-
-
-def stop_details(route: PlannedRoute, departure: float) -> list[tuple[Stop, Point, float]]:
-    """Each rest stop with its position and the time it begins."""
     return [
-        (
-            stop,
-            route.path.at_second(stop.driving_seconds),
-            departure + elapsed(stop.driving_seconds, route.stops),
-        )
-        for stop in route.stops
+        route.path.at_second(driving_done(max(time - departure, 0), route.stops))
+        for time in _heatmap_times(departure)
     ]
+
+
+def _heatmap_times(departure: float) -> range:
+    start = int(departure // HOUR) * HOUR
+    return range(start, start + HEATMAP_HOURS * HOUR + 1, HOUR)
 
 
 def _routes_for(trip: Trip) -> RouteSet:
@@ -214,24 +189,26 @@ def _checkpoints_within_allowance(
     return interval, checkpoints
 
 
-def _score_checkpoints(
-    marks: list[Checkpoint], forecasts: dict, trip: Trip, departure: float
-) -> list[ScoredCheckpoint] | None:
-    """Judge every checkpoint at the hour the truck reaches it. None if the forecast runs out."""
-    scored = []
-    for mark in marks:
-        eta = departure + mark.elapsed_seconds
-        forecast: Forecast = forecasts[place_key(mark.point)]
-        weather = forecast.at(eta)
-        if weather is None:
-            return None
-        scored.append(ScoredCheckpoint(mark, eta, weather, assess(weather, trip.load_lb)))
-    return scored
-
-
-def _score_route(index: int, marks: list[ScoredCheckpoint]) -> RouteScore:
-    stretches = [(mark.risk.overall, mark.checkpoint.covers_miles) for mark in marks]
-    return score(f"Route {ROUTE_IDS[index]}", stretches, marks[-1].checkpoint.elapsed_seconds)
+def _score_routes(
+    checkpoints: list[list[Checkpoint]], forecasts: dict, trip: Trip, departure: float
+) -> tuple[list[list[ScoredCheckpoint]], list[RouteScore]]:
+    """Judge every checkpoint at the hour the truck reaches it, then add up each route."""
+    scored, scores = [], []
+    for route_id, marks in zip(ROUTE_IDS, checkpoints, strict=False):
+        judged = []
+        for mark in marks:
+            eta = departure + mark.elapsed_seconds
+            weather = forecasts[place_key(mark.point)].at(eta)
+            if weather is None:
+                raise UpstreamError(
+                    "weather_gap",
+                    "The weather service has no forecast for part of this trip. Try again.",
+                )
+            judged.append(ScoredCheckpoint(mark, eta, weather, assess(weather, trip.load_lb)))
+        stretches = [(mark.risk.overall, mark.checkpoint.covers_miles) for mark in judged]
+        scored.append(judged)
+        scores.append(score(f"Route {route_id}", stretches, marks[-1].elapsed_seconds))
+    return scored, scores
 
 
 def _next_open_departure(
@@ -240,10 +217,10 @@ def _next_open_departure(
     """The first departure in the next 24 hours with a route clear of No Travel."""
     for hours in range(1, LATER_HOURS + 1):
         departure = trip.departure + hours * HOUR
-        scored = [_score_checkpoints(marks, forecasts, trip, departure) for marks in checkpoints]
-        if any(marks is None for marks in scored):
-            return None
-        scores = [_score_route(i, marks) for i, marks in enumerate(scored)]
+        try:
+            _, scores = _score_routes(checkpoints, forecasts, trip, departure)
+        except UpstreamError:
+            return None  # the forecast ends here
         if (winner := recommend(scores).winner) is not None:
             return LaterDeparture(departure, winner)
     return None

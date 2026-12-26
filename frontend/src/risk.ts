@@ -1,7 +1,12 @@
-import type { Risk } from "./api";
+import type { Condition, Risk } from "./api";
 
 export const RISKS: Risk[] = [0, 1, 2, 3, 4];
 export const RISK_NAMES = ["Low", "Moderate", "High", "Severe", "No Travel"] as const;
+export const CONDITIONS: [Condition, string][] = [
+  ["wind", "Wind"],
+  ["rain", "Rain"],
+  ["snow", "Snow"],
+];
 
 /**
  * One road-sign shape per level, so risk never depends on colour: circle, warning diamond,
@@ -15,9 +20,3 @@ export const RISK_SHAPES: { outline: string; mark?: string }[] = [
   { outline: "M6.4 1.5h7.2l4.9 4.9v7.2l-4.9 4.9H6.4l-4.9-4.9V6.4z", mark: "M9 5h2v6.2H9zM9 12.8h2v2.2H9z" },
   { outline: "M10 1a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", mark: "M4.6 8.2h10.8v3.6H4.6z" },
 ];
-
-/** The five risk colours of the current theme, read from the stylesheet. */
-export function riskColors(): string[] {
-  const styles = getComputedStyle(document.documentElement);
-  return RISKS.map((risk) => styles.getPropertyValue(`--risk-${risk}`).trim());
-}

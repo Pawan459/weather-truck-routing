@@ -1,23 +1,19 @@
 import { useEffect, useState } from "react";
-import type { Condition, Heatmap, Layer, Rules } from "../api";
+import type { Condition, Heatmap, Layer, Plan, Rules } from "../api";
 import { dayClock, fullTime, pounds } from "../format";
 import type { TripMap } from "../map/tripMap";
-import { RISK_NAMES, RISKS } from "../risk";
+import { CONDITIONS, RISK_NAMES, RISKS } from "../risk";
 import type { Load } from "../usePlanner";
+import { Choices } from "./Choices";
 import { RiskIcon } from "./RiskIcon";
 
-const LAYERS: [Layer, string][] = [
-  ["overall", "Risk"],
-  ["wind", "Wind"],
-  ["rain", "Rain"],
-  ["snow", "Snow"],
-];
+const LAYERS: [Layer, string][] = [["overall", "Risk"], ...CONDITIONS];
+const LAST_HOUR = 48;
 const PLAY_MS = 350;
 
 interface Props {
+  plan: Plan;
   heatmap: Load<Heatmap>;
-  rules: Rules;
-  loadLb: number;
   map: TripMap | null;
   onRetry(): void;
 }
@@ -28,25 +24,22 @@ interface Props {
  * The hour lives here, not in the page, so moving the slider re-renders this bar alone and
  * tells the map directly.
  */
-export function Forecast({ heatmap, rules, loadLb, map, onRetry }: Props) {
+export function Forecast({ plan, heatmap, map, onRetry }: Props) {
   const [hour, setHour] = useState(0);
   const [layer, setLayer] = useState<Layer>("overall");
   const [playing, setPlaying] = useState(false);
   const times = heatmap.status === "ready" ? heatmap.data.times : null;
-  const last = (times?.length ?? 49) - 1;
-
-  const running = playing && hour < last;
+  const running = playing && hour < LAST_HOUR;
+  const loadLb = plan.trip.load_lb;
 
   useEffect(() => map?.setHour(hour, running ? PLAY_MS : undefined), [map, hour, running]);
   useEffect(() => map?.setLayer(layer), [map, layer]);
 
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(() => {
-      setHour((now) => Math.min(now + 1, last));
-    }, PLAY_MS);
+    const timer = setInterval(() => setHour((now) => Math.min(now + 1, LAST_HOUR)), PLAY_MS);
     return () => clearInterval(timer);
-  }, [running, last]);
+  }, [running]);
 
   return (
     <div className="forecast">
@@ -61,19 +54,9 @@ export function Forecast({ heatmap, rules, loadLb, map, onRetry }: Props) {
             <Status heatmap={heatmap} onRetry={onRetry} />
           )}
         </p>
-        <fieldset className="choices compact">
+        <fieldset className="layers">
           <legend className="visually-hidden">Heatmap shows</legend>
-          {LAYERS.map(([value, text]) => (
-            <label key={value}>
-              <input
-                type="radio"
-                name="layer"
-                checked={layer === value}
-                onChange={() => setLayer(value)}
-              />
-              <span>{text}</span>
-            </label>
-          ))}
+          <Choices options={LAYERS} value={layer} onChange={setLayer} />
         </fieldset>
       </div>
       <div className="slider">
@@ -83,7 +66,7 @@ export function Forecast({ heatmap, rules, loadLb, map, onRetry }: Props) {
           disabled={!times}
           aria-label={running ? "Pause forecast" : "Play forecast"}
           onClick={() => {
-            if (hour === last) setHour(0);
+            if (hour === LAST_HOUR) setHour(0);
             setPlaying(!running);
           }}
         >
@@ -94,9 +77,7 @@ export function Forecast({ heatmap, rules, loadLb, map, onRetry }: Props) {
         <div className="track">
           <input
             type="range"
-            min={0}
-            max={last}
-            step={1}
+            max={LAST_HOUR}
             value={hour}
             disabled={!times}
             aria-label="Forecast hour"
@@ -113,7 +94,7 @@ export function Forecast({ heatmap, rules, loadLb, map, onRetry }: Props) {
           </div>
         </div>
       </div>
-      <Legend layer={layer} rules={rules} />
+      <Legend layer={layer} rules={plan.rules} />
       <p className="hint">
         Shading shows the hour above. Road colour shows the weather when the truck gets there.
         {layer === "wind" && loadLb > 30_000 && ` ${loadNote(loadLb)}`}

@@ -6,23 +6,22 @@ from planner.domain.geometry import Path, Point, bearing, miles_between, offset
 
 SAMPLE_MILES = 0.5
 CELL_DEGREES = 0.01  # about 0.7 mile; two carriageways of one highway fall in the same cells
-ROW = 100_000  # a cell is one number, row * ROW + column, which keeps the sets small
 
 
-def _cell(point: Point) -> int:
-    return round(point[0] / CELL_DEGREES) * ROW + round(point[1] / CELL_DEGREES)
+def _cell(point: Point) -> tuple[int, int]:
+    return round(point[0] / CELL_DEGREES), round(point[1] / CELL_DEGREES)
 
 
 # One search compares the same few routes many times, so each is laid out once.
 @lru_cache(maxsize=16)
-def _cells(path: Path) -> list[int]:
+def _cells(path: Path) -> list[tuple[int, int]]:
     return [_cell(point) for point in path.every(SAMPLE_MILES)]
 
 
 @lru_cache(maxsize=16)
-def _cells_around(path: Path) -> set[int]:
-    around = [row + column for row in (-ROW, 0, ROW) for column in (-1, 0, 1)]
-    return {cell + step for cell in set(_cells(path)) for step in around}
+def _cells_around(path: Path) -> set[tuple[int, int]]:
+    around = [-1, 0, 1]
+    return {(row + dy, col + dx) for row, col in _cells(path) for dy in around for dx in around}
 
 
 def forget_layouts() -> None:
@@ -39,7 +38,7 @@ def shared_fraction(candidate: Path, other: Path) -> float:
 
 def doubles_back(path: Path, limit: float = 0.04) -> bool:
     """True when the route drives out to a point and returns on the same road."""
-    last_visit: dict[int, int] = {}
+    last_visit = {}
     repeated = 0
     cells = _cells(path)
     for i, cell in enumerate(cells):
@@ -47,10 +46,6 @@ def doubles_back(path: Path, limit: float = 0.04) -> bool:
             repeated += 1
         last_visit[cell] = i
     return repeated / len(cells) > limit
-
-
-def is_distinct(candidate: Path, chosen: list[Path], max_shared: float) -> bool:
-    return all(shared_fraction(candidate, route) <= max_shared for route in chosen)
 
 
 def passes_near(path: Path, point: Point) -> bool:

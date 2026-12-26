@@ -1,9 +1,9 @@
 import { useId, useState } from "react";
 import type { ApiError, Place, TripRequest } from "../api";
 import { shortPlace } from "../format";
+import { Choices } from "./Choices";
 import { PlaceInput } from "./PlaceInput";
 
-const INTERVALS = [10, 25, 50];
 const EXAMPLES: [Place, Place][] = [
   [
     { label: "Denver, Colorado", lat: 39.73924, lon: -104.98486 },
@@ -27,7 +27,7 @@ interface Props {
 }
 
 export function TripForm({ busy, error, initial, onSubmit }: Props) {
-  const id = useId();
+  const loadId = useId();
   const [origin, setOrigin] = useState<Place>(initial?.origin ?? { label: "" });
   const [destination, setDestination] = useState<Place>(initial?.destination ?? { label: "" });
   const [leaveNow, setLeaveNow] = useState(!initial?.departure);
@@ -57,14 +57,12 @@ export function TripForm({ busy, error, initial, onSubmit }: Props) {
     >
       <PlaceInput
         label="Origin"
-        placeholder="City or street address"
         value={origin}
         error={problem("origin")}
         onChange={setOrigin}
       />
       <PlaceInput
         label="Destination"
-        placeholder="City or street address"
         value={destination}
         error={problem("destination")}
         onChange={setDestination}
@@ -73,11 +71,7 @@ export function TripForm({ busy, error, initial, onSubmit }: Props) {
       <fieldset className="field">
         <legend>Departure</legend>
         <Choices
-          name={`${id}-when`}
-          options={[
-            [true, "Now"],
-            [false, "Later"],
-          ]}
+          options={[[true, "Now"], [false, "Later"]]}
           value={leaveNow}
           onChange={setLeaveNow}
         />
@@ -92,31 +86,30 @@ export function TripForm({ busy, error, initial, onSubmit }: Props) {
           />
         )}
         {problem("departure") ? (
-          <p className="field-error">{problem("departure")}</p>
+          <p className="error">{problem("departure")}</p>
         ) : (
           !leaveNow && <p className="hint">Local time at the origin, up to 10 days ahead.</p>
         )}
       </fieldset>
 
       <div className="field">
-        <label htmlFor={`${id}-load`}>Load weight</label>
+        <label htmlFor={loadId}>Load weight</label>
         <div className="with-unit">
           <input
-            id={`${id}-load`}
+            id={loadId}
             type="number"
             inputMode="numeric"
             min={0}
             max={80000}
-            step={1}
             required
             value={load}
             aria-invalid={Boolean(problem("load_lb"))}
-            aria-describedby={`${id}-load-hint`}
+            aria-describedby={`${loadId}-hint`}
             onChange={(event) => setLoad(event.target.value)}
           />
           <span aria-hidden="true">lb</span>
         </div>
-        <p id={`${id}-load-hint`} className={problem("load_lb") ? "field-error" : "hint"}>
+        <p id={`${loadId}-hint`} className={problem("load_lb") ? "error" : "hint"}>
           {problem("load_lb") ?? "Wind limits tighten over 30,000 lb and again over 40,000 lb."}
         </p>
       </div>
@@ -124,8 +117,7 @@ export function TripForm({ busy, error, initial, onSubmit }: Props) {
       <fieldset className="field">
         <legend>Check weather every</legend>
         <Choices
-          name={`${id}-interval`}
-          options={INTERVALS.map((miles) => [miles, `${miles} mi`])}
+          options={[[10, "10 mi"], [25, "25 mi"], [50, "50 mi"]]}
           value={interval}
           onChange={setInterval}
         />
@@ -134,18 +126,14 @@ export function TripForm({ busy, error, initial, onSubmit }: Props) {
       <fieldset className="field">
         <legend>Driver</legend>
         <Choices
-          name={`${id}-driver`}
-          options={[
-            [true, "Solo, with rests"],
-            [false, "Team, nonstop"],
-          ]}
+          options={[[true, "Solo, with rests"], [false, "Team, nonstop"]]}
           value={solo}
           onChange={setSolo}
         />
       </fieldset>
 
       {error && !knownField && (
-        <p className="form-error" role="alert">
+        <p className="error" role="alert">
           {error.message}
         </p>
       )}
@@ -176,30 +164,6 @@ export function TripForm({ busy, error, initial, onSubmit }: Props) {
         </div>
       )}
     </form>
-  );
-}
-
-/** Radio buttons drawn as one segmented control. */
-function Choices<T>(props: {
-  name: string;
-  options: [T, string][];
-  value: T;
-  onChange(value: T): void;
-}) {
-  return (
-    <div className="choices">
-      {props.options.map(([value, text]) => (
-        <label key={text}>
-          <input
-            type="radio"
-            name={props.name}
-            checked={value === props.value}
-            onChange={() => props.onChange(value)}
-          />
-          <span>{text}</span>
-        </label>
-      ))}
-    </div>
   );
 }
 

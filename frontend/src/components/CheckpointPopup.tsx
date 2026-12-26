@@ -1,12 +1,7 @@
-import type { Checkpoint, Condition } from "../api";
+import type { Checkpoint } from "../api";
 import { amount, fullTime, pounds } from "../format";
+import { CONDITIONS } from "../risk";
 import { RiskLabel } from "./RiskIcon";
-
-const CONDITIONS: [Condition, string][] = [
-  ["wind", "Wind"],
-  ["rain", "Rain"],
-  ["snow", "Snow"],
-];
 
 interface Props {
   routeId: string;

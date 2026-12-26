@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Heatmap, Plan } from "../api";
-import { type MapEvents, type Theme, TripMap } from "../map/tripMap";
+import type { Heatmap, Plan, Route } from "../api";
+import { type Theme, TripMap } from "../map/tripMap";
 import { CheckpointPopup } from "./CheckpointPopup";
 
 interface Props {
@@ -10,30 +10,23 @@ interface Props {
   theme: Theme;
   plan: Plan | null;
   heatmap: Heatmap | null;
-  routeId: string | null;
+  route: Route | undefined;
   checkpoint: number | null;
-  onSelect: MapEvents["onSelect"];
-  onPopupClosed: MapEvents["onPopupClosed"];
+  onSelect(routeId: string, checkpoint?: number): void;
 }
 
 /** Keeps the MapLibre map in step with React state. The map itself never re-renders. */
 export default function MapView(props: Props) {
-  const { map, onMap, theme, plan, heatmap, routeId, checkpoint, onSelect, onPopupClosed } = props;
+  const { map, onMap, theme, plan, heatmap, route, checkpoint, onSelect } = props;
   const container = useRef<HTMLDivElement>(null);
   const [popup] = useState(() => document.createElement("div"));
   const [supported] = useState(hasWebGL2);
-  const latest = useRef({ theme, onSelect, onPopupClosed });
-  useEffect(() => {
-    latest.current = { theme, onSelect, onPopupClosed };
-  });
+  const select = useEffectEvent(onSelect);
 
-  // The map is created once. It calls back through `latest`, so it never holds an old handler.
+  // The map is created once. Through `select` it always reaches the latest `onSelect`.
   useEffect(() => {
     if (!supported) return;
-    const created = new TripMap(container.current!, latest.current.theme, {
-      onSelect: (id, index) => latest.current.onSelect(id, index),
-      onPopupClosed: () => latest.current.onPopupClosed(),
-    });
+    const created = new TripMap(container.current!, (id, index) => select(id, index));
     onMap(created);
     return () => {
       created.destroy();
@@ -44,29 +37,30 @@ export default function MapView(props: Props) {
   useEffect(() => map?.setTheme(theme), [map, theme]);
   useEffect(() => map?.showPlan(plan), [map, plan]);
   useEffect(() => map?.showHeatmap(heatmap), [map, heatmap]);
-  useEffect(() => map?.selectRoute(routeId), [map, routeId]);
+  useEffect(() => map?.selectRoute(route), [map, route]);
 
-  const route = plan?.routes.find((candidate) => candidate.id === routeId);
   const shown = checkpoint === null ? undefined : route?.checkpoints[checkpoint];
   useEffect(() => {
     if (shown) map?.openPopup(shown.position, popup);
     else map?.closePopup();
   }, [map, shown, popup]);
 
+  if (!supported) {
+    return (
+      <p className="map map-message" role="status">
+        This browser cannot draw the map. The route cards and checkpoint table still work.
+      </p>
+    );
+  }
   return (
-    <div className="map">
-      <div ref={container} className="map-canvas" />
-      {!supported && (
-        <p className="map-message" role="status">
-          This browser cannot draw the map. The route cards and checkpoint table still work.
-        </p>
-      )}
+    <>
+      <div ref={container} className="map" />
       {shown &&
         createPortal(
           <CheckpointPopup routeId={route!.id} checkpoint={shown} loadLb={plan!.trip.load_lb} />,
           popup,
         )}
-    </div>
+    </>
   );
 }
 

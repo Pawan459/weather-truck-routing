@@ -13,6 +13,7 @@ from planner.domain.geometry import Point
 from planner.errors import PlanError, UpstreamError
 from planner.services.http import reading, send_request
 
+SERVICE = "The place search"
 PHOTON = "https://photon.komoot.io/api/"
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
 NORTH_AMERICA = "-170,14,-50,72"  # west, south, east, north
@@ -61,12 +62,10 @@ def find(text: str, field: str) -> Place:
     return matches[0]
 
 
-@reading("The place search")
+@reading(SERVICE)
 def _photon(query: str) -> list[Place]:
     params = {"q": query, "limit": LIMIT * 2, "lang": "en", "bbox": NORTH_AMERICA}
-    response = send_request("The place search", "GET", PHOTON, params=params)
-    if response.status_code != 200:
-        raise UpstreamError("places_refused", "The place search is not available right now.")
+    response = send_request(SERVICE, "GET", PHOTON, params=params)
     places: dict[str, Place] = {}
     for feature in response.json()["features"]:
         details = feature["properties"]
@@ -90,12 +89,10 @@ def _label(details: dict) -> str:
     return ", ".join(dict.fromkeys(filter(None, parts)))
 
 
-@reading("The place search")
+@reading(SERVICE)
 def _nominatim(query: str) -> list[Place]:
     params = {"q": query, "format": "jsonv2", "countrycodes": "us,ca,mx", "limit": 1}
-    response = send_request("The place search", "GET", NOMINATIM, min_gap=1.05, params=params)
-    if response.status_code != 200:
-        return []
+    response = send_request(SERVICE, "GET", NOMINATIM, min_gap=1.05, params=params)
     return [
         Place(match["display_name"], round(float(match["lat"]), 5), round(float(match["lon"]), 5))
         for match in response.json()

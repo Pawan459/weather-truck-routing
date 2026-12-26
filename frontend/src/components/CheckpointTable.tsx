@@ -8,7 +8,7 @@ interface Props {
   route: Route;
   interval: number;
   activeIndex: number | null;
-  onSelect(routeId: string, index: number): void;
+  onSelect(index: number): void;
 }
 
 /** Everything the map shows about a route, as a table. It is also the keyboard way in. */
@@ -51,8 +51,9 @@ export function CheckpointTable({ route, interval, activeIndex, onSelect }: Prop
                     <th scope="row">
                       <button
                         type="button"
+                        className="link"
                         aria-label={`Show mile ${Math.round(checkpoint.mile)} on the map`}
-                        onClick={() => onSelect(route.id, index)}
+                        onClick={() => onSelect(index)}
                       >
                         {Math.round(checkpoint.mile).toLocaleString("en-US")}
                       </button>
@@ -80,7 +81,7 @@ export function CheckpointTable({ route, interval, activeIndex, onSelect }: Prop
 
 function Value({ condition, reading }: { condition: Condition; reading: Reading }) {
   return (
-    <td className="value">
+    <td>
       {reading.risk > 0 && (
         <>
           <RiskIcon risk={reading.risk} size={12} />

@@ -1,36 +1,26 @@
 """Pick the route: our four preferences, compared strictly in order."""
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from planner.domain.risk import Risk
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, order=True)
 class RouteScore:
-    """What the recommendation looks at: 0.1 mile, 0.01 of average risk and whole minutes.
+    """Our preferences, first to last, so the smallest score is the best route.
 
-    Rounding first means a hidden 0.01 mile can never decide between two routes.
+    Values are rounded to 0.1 mile, 0.01 of average risk and whole minutes. A hidden
+    0.01 mile can then never decide between two routes.
     """
 
-    name: str
+    has_no_travel: bool
+    no_travel_miles: float
     severe_miles: float
     high_miles: float
     average_risk: float  # mile-weighted, Low = 0 ... No Travel = 4
     travel_minutes: int
-    no_travel_miles: float = 0.0
-    has_no_travel: bool = False
-
-    @property
-    def order(self) -> tuple:
-        return (
-            self.has_no_travel,
-            self.no_travel_miles,
-            self.severe_miles,
-            self.high_miles,
-            self.average_risk,
-            self.travel_minutes,
-        )
+    name: str = field(compare=False)
 
 
 @dataclass(frozen=True)
@@ -47,18 +37,18 @@ def score(name: str, stretches: Iterable[tuple[Risk, float]], travel_seconds: fl
         miles[risk] += covered
     total = sum(miles.values())
     return RouteScore(
-        name=name,
+        has_no_travel=miles[Risk.NO_TRAVEL] > 0,
+        no_travel_miles=round(miles[Risk.NO_TRAVEL], 1),
         severe_miles=round(miles[Risk.SEVERE], 1),
         high_miles=round(miles[Risk.HIGH], 1),
         average_risk=round(sum(risk * m for risk, m in miles.items()) / total, 2),
         travel_minutes=round(travel_seconds / 60),
-        no_travel_miles=round(miles[Risk.NO_TRAVEL], 1),
-        has_no_travel=miles[Risk.NO_TRAVEL] > 0,
+        name=name,
     )
 
 
 def recommend(scores: list[RouteScore]) -> Recommendation:
-    ranking = sorted(range(len(scores)), key=lambda i: scores[i].order)
+    ranking = sorted(range(len(scores)), key=scores.__getitem__)
     best = scores[ranking[0]]
     if best.has_no_travel:
         subject = "The only route has" if len(scores) == 1 else "Every route has"

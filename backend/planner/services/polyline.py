@@ -3,10 +3,9 @@
 from planner.domain.geometry import Point
 
 
-def decode(encoded: str, precision: int = 6) -> list[Point]:
+def decode(encoded: str) -> list[Point]:
     points: list[Point] = []
     index = lat = lon = 0
-    factor = 10**precision
     while index < len(encoded):
         deltas = []
         for _ in range(2):
@@ -21,5 +20,5 @@ def decode(encoded: str, precision: int = 6) -> list[Point]:
             deltas.append(~(value >> 1) if value & 1 else value >> 1)
         lat += deltas[0]
         lon += deltas[1]
-        points.append((lat / factor, lon / factor))
+        points.append((lat / 1e6, lon / 1e6))
     return points

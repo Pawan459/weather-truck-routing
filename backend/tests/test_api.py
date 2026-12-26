@@ -31,8 +31,7 @@ def weather_everywhere(monkeypatch, forecast_at):
     monkeypatch.setattr("planner.plan.get_forecasts", fake)
 
 
-def test_plan(recorded):
-    recorded("cheyenne-laramie")
+def test_plan(recording):
     response = post("plan")
     assert response.status_code == 200
     plan = response.json()
@@ -54,9 +53,8 @@ def test_plan(recorded):
         assert route["worst_risk"] == max(mark["risk"] for mark in marks)
 
 
-def test_checkpoint_weather_matches_the_raw_upstream_answer(recorded):
+def test_checkpoint_weather_matches_the_raw_upstream_answer(recording):
     """Follow one checkpoint back to the recorded Open-Meteo JSON without using our own code."""
-    recording = recorded("cheyenne-laramie")
     mark = post("plan").json()["routes"][0]["checkpoints"][2]
     lon, lat = mark["position"]
     for key, saved in recording.answers.items():
@@ -79,8 +77,7 @@ def test_checkpoint_weather_matches_the_raw_upstream_answer(recorded):
     )
 
 
-def test_heatmap_has_49_hours_for_every_node(recorded):
-    recorded("cheyenne-laramie")
+def test_heatmap_has_49_hours_for_every_node(recording):
     response = post("heatmap")
     assert response.status_code == 200
     heatmap = response.json()
@@ -91,8 +88,7 @@ def test_heatmap_has_49_hours_for_every_node(recorded):
         assert all(0 <= value < 250 for hours in layer for value in hours)
 
 
-def test_heatmap_first_frame_and_truck_track_line_up(recorded):
-    recording = recorded("cheyenne-laramie")
+def test_heatmap_first_frame_and_truck_track_line_up(recording):
     plan, heatmap = post("plan").json(), post("heatmap").json()
     assert heatmap["times"][0]["at"] == int(recording.now // HOUR * HOUR)
     route = plan["routes"][0]
@@ -101,8 +97,7 @@ def test_heatmap_first_frame_and_truck_track_line_up(recorded):
     assert route["truck_by_hour"][-1] == route["checkpoints"][-1]["position"]
 
 
-def test_no_route_is_recommended_in_a_storm_and_a_later_time_is_offered(recorded, monkeypatch):
-    recording = recorded("cheyenne-laramie")
+def test_no_route_is_recommended_in_a_storm_and_a_later_time_is_offered(recording, monkeypatch):
     clears = recording.now + 5.5 * HOUR
     weather_everywhere(monkeypatch, lambda moment: 60.0 if moment < clears else 10.0)
     plan = post("plan").json()
@@ -112,22 +107,19 @@ def test_no_route_is_recommended_in_a_storm_and_a_later_time_is_offered(recorded
     assert all(route["worst_risk"] == Risk.NO_TRAVEL for route in plan["routes"])
 
 
-def test_a_storm_that_does_not_clear_offers_no_departure(recorded, monkeypatch):
-    recorded("cheyenne-laramie")
+def test_a_storm_that_does_not_clear_offers_no_departure(recording, monkeypatch):
     weather_everywhere(monkeypatch, lambda moment: 60.0)
     assert post("plan").json()["recommendation"]["later"] is None
 
 
-def test_the_load_reaches_the_wind_rules(recorded, monkeypatch):
-    recorded("cheyenne-laramie")
+def test_the_load_reaches_the_wind_rules(recording, monkeypatch):
     weather_everywhere(monkeypatch, lambda moment: 40.0)
     heavy = post("plan", load_lb=42_000).json()["routes"][0]
     assert heavy["worst_risk"] == Risk.SEVERE
     assert heavy["checkpoints"][0]["raised_by_load"]
 
 
-def test_local_times_carry_the_zone(recorded):
-    recorded("cheyenne-laramie")
+def test_local_times_carry_the_zone(recording):
     eta = post("plan").json()["routes"][0]["checkpoints"][0]["eta"]
     assert eta["zone"] == "MST"
     assert datetime.fromisoformat(eta["local"] + "-07:00").timestamp() == eta["at"] // 60 * 60
@@ -147,15 +139,13 @@ def test_local_times_carry_the_zone(recorded):
         ({"origin": {"label": "x", "lat": 400, "lon": 0}}, 400, "origin"),
     ],
 )
-def test_bad_input_names_the_field(recorded, changes, status, field):
-    recorded("cheyenne-laramie")
+def test_bad_input_names_the_field(recording, changes, status, field):
     response = post("plan", **changes)
     assert (response.status_code, response.json()["field"]) == (status, field)
     assert response.json()["message"]
 
 
-def test_a_long_trip_widens_the_interval_and_says_so(recorded, monkeypatch):
-    recorded("cheyenne-laramie")
+def test_a_long_trip_widens_the_interval_and_says_so(recording, monkeypatch):
     monkeypatch.setattr("planner.plan.MAX_WEATHER_LOOKUPS", 12)
     weather_everywhere(monkeypatch, lambda moment: 10.0)
     plan = post("plan").json()
@@ -163,8 +153,7 @@ def test_a_long_trip_widens_the_interval_and_says_so(recorded, monkeypatch):
     assert plan["notices"][0].startswith("Weather is sampled every 25 miles.")
 
 
-def test_a_trip_that_outlasts_the_forecast_is_refused(recorded, monkeypatch):
-    recording = recorded("cheyenne-laramie")
+def test_a_trip_that_outlasts_the_forecast_is_refused(recording, monkeypatch):
     monkeypatch.setattr("planner.plan.forecast_end", lambda: recording.now + 2 * HOUR)
     assert post("plan").json()["code"] == "past_forecast"
 
@@ -195,8 +184,7 @@ def test_an_unknown_place_is_explained(monkeypatch):
     assert response.json()["field"] == "origin"
 
 
-def test_place_search(recorded):
-    recorded("cheyenne-laramie")
+def test_place_search(recording):
     places = APIClient().get("/api/places", {"q": "cheyenne"}).json()["places"]
     assert places[0]["label"] == "Cheyenne, Wyoming"
     assert APIClient().get("/api/places", {"q": "c"}).json() == {"places": []}

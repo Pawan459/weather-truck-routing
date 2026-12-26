@@ -1,6 +1,7 @@
 """When the truck is where: checkpoints, driver rest and arrival times."""
 
 from dataclasses import dataclass
+from itertools import pairwise
 from math import ceil
 
 from planner.domain.geometry import Path, Point
@@ -66,19 +67,11 @@ def place_checkpoints(path: Path, interval_miles: int, stops: list[Stop]) -> lis
     """
     total = path.total_miles
     marks = [*range(0, ceil(total), interval_miles), total]
+    borders = [0.0, *((a + b) / 2 for a, b in pairwise(marks)), total]
 
     checkpoints = []
-    for i, mile in enumerate(marks):
-        starts = (marks[i - 1] + mile) / 2 if i > 0 else 0.0
-        ends = (mile + marks[i + 1]) / 2 if i < len(marks) - 1 else total
+    for mile, (starts, ends) in zip(marks, pairwise(borders), strict=True):
         point, driving_seconds = path.at_mile(mile)
-        checkpoints.append(
-            Checkpoint(
-                mile=mile,
-                point=point,
-                road=path.road_at(mile),
-                elapsed_seconds=elapsed(driving_seconds, stops),
-                covers_miles=ends - starts,
-            )
-        )
+        arrival = elapsed(driving_seconds, stops)
+        checkpoints.append(Checkpoint(mile, point, path.road_at(mile), arrival, ends - starts))
     return checkpoints

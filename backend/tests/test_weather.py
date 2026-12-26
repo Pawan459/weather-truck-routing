@@ -116,6 +116,15 @@ def test_a_brief_outage_is_retried(monkeypatch):
     assert len(requests) == 3
 
 
+def test_a_spent_daily_allowance_does_not_promise_a_minute(monkeypatch):
+    reason = "Daily API request limit exceeded. Please try again tomorrow."
+    upstream(monkeypatch, httpx.Response(429, json={"error": True, "reason": reason}))
+    with pytest.raises(UpstreamError) as error:
+        get_forecasts([(40, -100)], START, START + HOUR)
+    assert error.value.retry_after == 3600
+    assert error.value.message.endswith("Try again later.")
+
+
 @pytest.mark.parametrize(
     ("responses", "code"),
     [

@@ -40,7 +40,7 @@ export function RouteCard({ route, recommended, selected, onSelect }: Props) {
         ))}
       </ul>
       {/* These two complete the recommendation's inputs: average risk and what time is made of. */}
-      <p className="card-detail">
+      <p className="hint">
         Average risk {route.average_risk.toFixed(2)} of 4.{" "}
         {rest > 0 && `Includes ${duration(rest)} of required rest.`}
       </p>

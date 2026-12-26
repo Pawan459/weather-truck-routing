@@ -1,13 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import type { Plan, TripRequest } from "./api";
+import type { TripRequest } from "./api";
 import { CheckpointTable } from "./components/CheckpointTable";
 import { Forecast } from "./components/Forecast";
 import { RouteCard } from "./components/RouteCard";
-import { ThemeButton, useTheme } from "./components/ThemeButton";
+import { ThemeButton } from "./components/ThemeButton";
 import { TripForm } from "./components/TripForm";
 import { TripSummary } from "./components/TripSummary";
 import { Verdict } from "./components/Verdict";
-import type { TripMap } from "./map/tripMap";
+import type { Theme, TripMap } from "./map/tripMap";
 import { fromLink, toLink } from "./tripLink";
 import { usePlanner } from "./usePlanner";
 
@@ -18,18 +18,12 @@ const MapView = lazy(() =>
   })),
 );
 
-/** What the user is looking at. It belongs to one plan, so a new plan starts fresh. */
-interface Selection {
-  plan: Plan;
-  routeId: string;
-  checkpoint: number | null;
-}
-
 export function App() {
   const { plan, heatmap, submit, loadHeatmap } = usePlanner();
-  const [theme, toggleTheme] = useTheme();
-  const [chosen, setChosen] = useState<Selection | null>(null);
-  const [editing, setEditing] = useState<Plan | null>(null);
+  // index.html picks the first theme before the page is drawn.
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme as Theme);
+  const [chosen, setChosen] = useState<{ routeId: string; checkpoint: number | null } | null>(null);
+  const [editing, setEditing] = useState(false);
   const [request, setRequest] = useState(() => fromLink(window.location.search));
   const [map, setMap] = useState<TripMap | null>(null);
   const results = useRef<HTMLHeadingElement>(null);
@@ -37,10 +31,10 @@ export function App() {
 
   const data = plan.status === "ready" ? plan.data : null;
   // Open on the best-ranked route: the recommended one, or the least bad if all are closed.
-  const best = data?.routes.find((route) => route.rank === 1);
-  const current = chosen?.plan === data ? chosen : null;
-  const selected = data?.routes.find((route) => route.id === current?.routeId) ?? best;
-  const checkpoint = current?.checkpoint ?? null;
+  const selected = data?.routes.find((route) =>
+    chosen ? route.id === chosen.routeId : route.rank === 1,
+  );
+  const checkpoint = chosen?.checkpoint ?? null;
 
   useEffect(() => {
     if (data) results.current?.focus();
@@ -54,28 +48,28 @@ export function App() {
 
   const planTrip = (trip: TripRequest) => {
     setRequest(trip);
+    setChosen(null);
+    setEditing(false);
     window.history.replaceState(null, "", toLink(trip));
     void submit(trip);
   };
-  const select = (routeId: string, index: number | null = null) => {
-    if (data) setChosen({ plan: data, routeId, checkpoint: index });
-  };
+  const select = (routeId: string, index: number | null = null) =>
+    setChosen({ routeId, checkpoint: index });
 
-  const failure = plan.status === "failed" ? plan.error : null;
   return (
     <main className="app">
       <div className="answer">
         <header className="masthead">
           <h1>Weather-aware truck routing</h1>
-          <ThemeButton theme={theme} onToggle={toggleTheme} />
+          <ThemeButton theme={theme} onChange={setTheme} />
         </header>
 
-        {data && editing !== data ? (
-          <TripSummary trip={data.trip} onEdit={() => setEditing(data)} />
+        {data && !editing ? (
+          <TripSummary trip={data.trip} onEdit={() => setEditing(true)} />
         ) : (
           <TripForm
             busy={plan.status === "loading"}
-            error={failure}
+            error={plan.status === "failed" ? plan.error : null}
             initial={request}
             onSubmit={planTrip}
           />
@@ -89,10 +83,7 @@ export function App() {
               {data.routes.length} {data.routes.length === 1 ? "route" : "routes"} from {data.trip.origin.label} to{" "}
               {data.trip.destination.label}
             </h2>
-            <Verdict
-              plan={data}
-              onLater={(departure) => planTrip({ ...request!, departure })}
-            />
+            <Verdict plan={data} onLater={(departure) => planTrip({ ...request!, departure })} />
             <div className="cards">
               {data.routes.map((route) => (
                 <RouteCard
@@ -116,21 +107,13 @@ export function App() {
             theme={theme}
             plan={data}
             heatmap={heatmap.status === "ready" ? heatmap.data : null}
-            routeId={selected?.id ?? null}
+            route={selected}
             checkpoint={checkpoint}
             onSelect={select}
-            onPopupClosed={() => selected && select(selected.id)}
           />
         </Suspense>
         {data && (
-          <Forecast
-            key={JSON.stringify(data.trip)}
-            heatmap={heatmap}
-            rules={data.rules}
-            loadLb={data.trip.load_lb}
-            map={map}
-            onRetry={loadHeatmap}
-          />
+          <Forecast plan={data} heatmap={heatmap} map={map} onRetry={() => loadHeatmap(data)} />
         )}
       </section>
 
@@ -145,8 +128,8 @@ export function App() {
             route={selected}
             interval={data.trip.interval_miles}
             activeIndex={checkpoint}
-            onSelect={(id, index) => {
-              select(id, index);
+            onSelect={(index) => {
+              select(selected.id, index);
               // On a phone the map is above the table, so bring it back into view.
               stage.current?.scrollIntoView({ block: "nearest" });
             }}
@@ -160,7 +143,7 @@ export function App() {
 function Progress({ waitSeconds }: { waitSeconds?: number }) {
   return (
     <div className="progress" role="status">
-      <span className="progress-bar" aria-hidden="true" />
+      <div className="progress-bar" />
       {waitSeconds === undefined ? (
         <p>Finding three routes, then checking the weather for each checkpoint's arrival time.</p>
       ) : (

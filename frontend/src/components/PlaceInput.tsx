@@ -5,7 +5,6 @@ interface Props {
   label: string;
   value: Place;
   error?: string | null;
-  placeholder: string;
   onChange(place: Place): void;
 }
 
@@ -13,7 +12,7 @@ interface Props {
  * A text box with suggestions, following the ARIA combobox pattern. Picking a suggestion is
  * optional: free text is sent as typed and the server finds the best match.
  */
-export function PlaceInput({ label, value, error, placeholder, onChange }: Props) {
+export function PlaceInput({ label, value, error, onChange }: Props) {
   const id = useId();
   const [matches, setMatches] = useState<Required<Place>[]>([]);
   const [open, setOpen] = useState(false);
@@ -75,7 +74,7 @@ export function PlaceInput({ label, value, error, placeholder, onChange }: Props
         autoComplete="off"
         spellCheck={false}
         required
-        placeholder={placeholder}
+        placeholder="City or street address"
         value={text}
         onChange={(event) => {
           onChange({ label: event.target.value });
@@ -103,7 +102,7 @@ export function PlaceInput({ label, value, error, placeholder, onChange }: Props
         ))}
       </ul>
       {error && (
-        <p id={`${id}-error`} className="field-error">
+        <p id={`${id}-error`} className="error">
           {error}
         </p>
       )}

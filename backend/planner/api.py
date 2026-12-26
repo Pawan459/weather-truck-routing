@@ -1,5 +1,6 @@
 """HTTP layer: validate the request, run the plan, shape the JSON. No rules live here."""
 
+from dataclasses import asdict
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -10,21 +11,20 @@ from rest_framework.views import APIView, exception_handler
 
 from planner.domain.geometry import simplify
 from planner.domain.risk import RAIN, SNOW, WIND, Risk, Scale
+from planner.domain.schedule import Stop, elapsed
 from planner.errors import PlanError
 from planner.plan import (
-    HEATMAP_HOURS,
-    HOUR,
     INTERVALS,
     ROUTE_IDS,
     Heatmap,
     Plan,
     PlannedRoute,
+    ScoredCheckpoint,
     Trip,
     hourly_positions,
     make_heatmap,
     make_plan,
     parse_departure,
-    stop_details,
 )
 from planner.services import places
 from planner.services.places import Place, timezone_at
@@ -65,18 +65,6 @@ class TripSerializer(serializers.Serializer):
                 ) from None
         return text
 
-    def to_trip(self) -> Trip:
-        data = self.validated_data
-        origin = _resolve(data["origin"], "origin")
-        return Trip(
-            origin=origin,
-            destination=_resolve(data["destination"], "destination"),
-            departure=parse_departure(data["departure"], origin),
-            load_lb=data["load_lb"],
-            interval_miles=data["interval_miles"],
-            solo_driver=data["solo_driver"],
-        )
-
 
 def _resolve(data: dict, field: str) -> Place:
     if "lat" in data:
@@ -108,30 +96,33 @@ class HealthView(APIView):
 
 
 def _read_trip(request: Request) -> Trip:
-    serializer = TripSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
-    return serializer.to_trip()
+    form = TripSerializer(data=request.data)
+    form.is_valid(raise_exception=True)
+    trip = form.validated_data
+    trip["origin"] = _resolve(trip["origin"], "origin")
+    trip["destination"] = _resolve(trip["destination"], "destination")
+    trip["departure"] = parse_departure(trip["departure"], trip["origin"])
+    return Trip(**trip)
 
 
 def on_error(error: Exception, context: dict) -> Response | None:
     """Give every failure the same shape: {code, message, field}."""
     if isinstance(error, PlanError):
-        body = {
-            "code": error.code,
-            "message": error.message,
-            "field": error.field,
-            "retry_after": error.retry_after,
-        }
+        body = _error_json(error.code, error.message, error.field, error.retry_after)
         return Response(body, status=error.status)
+    response = exception_handler(error, context)
     if isinstance(error, serializers.ValidationError):
         field, message = _first_problem(error.detail)
-        return Response(
-            {"code": "invalid", "message": message, "field": field, "retry_after": None}, status=400
-        )
-    response = exception_handler(error, context)
-    if response is not None:
-        response.data = {"code": "error", "message": str(error), "field": None, "retry_after": None}
+        response.data = _error_json("invalid", message, field)
+    elif response is not None:
+        response.data = _error_json("error", str(error))
     return response
+
+
+def _error_json(
+    code: str, message: str, field: str | None = None, retry_after: int | None = None
+) -> dict:
+    return {"code": code, "message": message, "field": field, "retry_after": retry_after}
 
 
 def _first_problem(detail) -> tuple[str | None, str]:
@@ -226,18 +217,18 @@ def _route_json(route: PlannedRoute, index: int, rank: int, trip: Trip) -> dict:
         "miles_by_risk": [round(miles[risk], 1) for risk in Risk],
         "line": [_lon_lat(p) for p in simplify(route.path.points, LINE_TOLERANCE_MILES)],
         "checkpoints": [_checkpoint_json(mark) for mark in marks],
-        "stops": [
-            {
-                "minutes": stop.duration // 60,
-                "begins": _local_time(begins, timezone_at(point)),
-            }
-            for stop, point, begins in stop_details(route, trip.departure)
-        ],
+        "stops": [_stop_json(stop, route, trip) for stop in route.stops],
         "truck_by_hour": [_lon_lat(p) for p in hourly_positions(route, trip.departure)],
     }
 
 
-def _checkpoint_json(mark) -> dict:
+def _stop_json(stop: Stop, route: PlannedRoute, trip: Trip) -> dict:
+    begins = trip.departure + elapsed(stop.driving_seconds, route.stops)
+    timezone = timezone_at(route.path.at_second(stop.driving_seconds))
+    return {"minutes": stop.duration // 60, "begins": _local_time(begins, timezone)}
+
+
+def _checkpoint_json(mark: ScoredCheckpoint) -> dict:
     checkpoint, weather, risk = mark.checkpoint, mark.weather, mark.risk
     return {
         "mile": round(checkpoint.mile, 1),
@@ -256,24 +247,13 @@ def _checkpoint_json(mark) -> dict:
 
 def heatmap_json(heatmap: Heatmap, timezone: str) -> dict:
     """Severities travel as whole numbers, 50 per risk band, rounded down to stay in band."""
-    grid = heatmap.corridor
-
-    def layer(name: str) -> list[list[int]]:
-        return [[int(getattr(hour, name) * 50) for hour in node] for node in heatmap.frames]
-
     return {
-        "times": [
-            _local_time(heatmap.start + hour * HOUR, timezone) for hour in range(HEATMAP_HOURS + 1)
-        ],
-        "south": grid.south,
-        "west": grid.west,
-        "lat_step": grid.lat_step,
-        "lon_step": grid.lon_step,
-        "rows": grid.rows,
-        "cols": grid.cols,
-        "half_width_miles": grid.half_width_miles,
-        "nodes": grid.nodes,
-        "layers": {name: layer(name) for name in ("overall", "wind", "rain", "snow")},
+        "times": [_local_time(time, timezone) for time in heatmap.times],
+        **asdict(heatmap.corridor),
+        "layers": {
+            layer: [[int(hour[layer] * 50) for hour in node] for node in heatmap.frames]
+            for layer in ("overall", "wind", "rain", "snow")
+        },
     }
 
 

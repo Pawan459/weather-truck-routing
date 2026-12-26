@@ -3,11 +3,10 @@ from itertools import pairwise
 import httpx
 import pytest
 
-from planner.domain.alternatives import doubles_back, is_distinct, shared_fraction, via_points
+from planner.domain.alternatives import doubles_back, shared_fraction, via_points
 from planner.domain.geometry import Path, miles_between, offset, simplify
 from planner.errors import NoRoadError, UpstreamError
 from planner.services import routing
-from planner.services.polyline import decode
 from planner.services.routing import (
     RouteSet,
     Stretch,
@@ -34,34 +33,27 @@ SPUR = line(ORIGIN, (40.0, -104.0), (40.5, -104.0), (40.0, -104.0), DESTINATION,
 
 
 class FakeEngine:
-    """Offers fixed alternatives, then fixed answers for added waypoints."""
+    """Offers fixed routes, then one fixed answer for each added waypoint. Raises any error."""
 
-    truck_profile = True
-
-    def __init__(self, offered, detours=()):
+    def __init__(self, offered, detours=(), truck_profile=True):
         self.offered, self.detours, self.asked = offered, list(detours), 0
+        self.truck_profile = truck_profile
 
-    def alternatives(self, origin, destination):
-        return self.offered
-
-    def through(self, origin, via, destination):
+    def routes(self, origin, destination, via=None):
+        if via is None:
+            return self.offered
         self.asked += 1
         if not self.detours:
-            raise NoRoadError("no_road", "none")
-        return self.detours.pop(0)
-
-
-class Failing:
-    def __init__(self, problem):
-        self.problem = problem
-
-    def alternatives(self, origin, destination):
-        raise self.problem
+            return []
+        answer = self.detours.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return [answer]
 
 
 @pytest.fixture(autouse=True)
 def every_waypoint_is_on_a_highway(monkeypatch):
-    monkeypatch.setattr(routing, "_waypoints", lambda *trip: via_points(trip[1]))
+    monkeypatch.setattr(routing, "_waypoints", lambda *trip: (via_points(trip[1]), True))
 
 
 def three_routes(engine):
@@ -115,13 +107,19 @@ def test_waypoints_are_tried_quickest_first(monkeypatch):
         return routing._quickest_first(ORIGIN, [slow, quick, far], DESTINATION)
 
     assert reply({"durations": table}) == [quick, slow]
-    # The table is a help, not a need.
-    assert reply({"code": "NoTable"}) == [slow, quick, far]
+    table[0][2] = None  # no road leads there
+    assert reply({"durations": table}) == [slow]
+
+
+def test_waypoints_survive_failed_lookups_and_say_so(monkeypatch):
+    monkeypatch.undo()
+    monkeypatch.setattr(routing, "send_request", lambda *a, **k: httpx.Response(403, text="<html>"))
+    assert routing._waypoints(ORIGIN, DIRECT, DESTINATION) == (via_points(DIRECT), False)
 
 
 def test_a_waypoint_on_a_route_already_seen_is_skipped(monkeypatch):
     on_north, aside = NORTH.at_mile(40)[0], (39.6, -104.0)
-    monkeypatch.setattr(routing, "_waypoints", lambda *trip: [on_north, aside])
+    monkeypatch.setattr(routing, "_waypoints", lambda *trip: ([on_north, aside], True))
     engine = FakeEngine([DIRECT, NORTH], [SOUTH])
     assert three_routes(engine).paths == [DIRECT, NORTH, SOUTH]
     assert engine.asked == 1
@@ -130,7 +128,6 @@ def test_a_waypoint_on_a_route_already_seen_is_skipped(monkeypatch):
 def test_overlap_and_doubling_back():
     assert shared_fraction(DIRECT, DIRECT) == 1
     assert shared_fraction(DIRECT, NORTH) < 0.1
-    assert is_distinct(NORTH, [DIRECT, SOUTH], 0.8)
     assert doubles_back(SPUR)
     assert not doubles_back(NORTH)
 
@@ -142,16 +139,14 @@ def test_via_points_sit_either_side_of_the_middle():
 
 
 def test_a_failing_service_is_not_asked_for_more_detours():
-    engine = FakeEngine([DIRECT])
-    engine.through = lambda *trip: (_ for _ in ()).throw(UpstreamError("busy", "wait"))
-    found = three_routes(engine)
-    assert found.paths == [DIRECT]
-    assert not found.settled
+    engine = FakeEngine([DIRECT], [UpstreamError("busy", "wait"), NORTH])
+    assert three_routes(engine) == RouteSet([DIRECT], True, 0, settled=False)
+    assert engine.asked == 1
 
 
 def test_streets_too_close_to_measure_still_count_on_a_short_trip():
-    near = [line(ORIGIN, (40.0 + i / 200, -104.98), (40.0, -104.96), hours=0.1) for i in range(3)]
-    assert len(three_routes(FakeEngine(near)).paths) == 3
+    near = [line(ORIGIN, (40 + i / 200, -104.98), (40, -104.96), hours=0.1 + i) for i in range(3)]
+    assert three_routes(FakeEngine(near)).paths == near
 
 
 def test_a_route_of_no_length_is_no_route():
@@ -160,42 +155,44 @@ def test_a_route_of_no_length_is_no_route():
 
 
 @pytest.mark.parametrize("engine", [routing.Valhalla(34), routing.Osrm()])
-def test_an_unreadable_answer_is_the_services_failure(monkeypatch, engine):
-    page = httpx.Response(200, text="<html>Down for maintenance</html>")
+@pytest.mark.parametrize("status", [200, 403])
+def test_an_unreadable_answer_is_the_services_failure(monkeypatch, engine, status):
+    page = httpx.Response(status, text="<html>Down for maintenance</html>")
     monkeypatch.setattr(routing, "send_request", lambda *a, **k: page)
     with pytest.raises(UpstreamError) as error:
-        engine.alternatives(ORIGIN, DESTINATION)
+        engine.routes(ORIGIN, DESTINATION)
     assert error.value.code == "bad_answer"
 
 
 def test_osrm_routes_are_read_in_miles_and_seconds(monkeypatch):
-    # The polyline runs (38.5, -120.2), (40.7, -120.95), (43.252, -126.453), in tenths.
+    # The worked example from the polyline format's documentation, read with 6 decimal places.
     step = {"geometry": "_p~iF~ps|U_ulLnnqC_mqNvxq`@", "distance": 160_934.4, "duration": 7200}
     body = {"routes": [{"legs": [{"steps": [step | {"ref": "I 80; US 30", "name": "Freeway"}]}]}]}
     monkeypatch.setattr(routing, "send_request", lambda *a, **k: httpx.Response(200, json=body))
-    [path] = routing.Osrm().alternatives(ORIGIN, DESTINATION)
+    [path] = routing.Osrm().routes(ORIGIN, DESTINATION)
+    assert path.points == [(3.85, -12.02), (4.07, -12.095), (4.3252, -12.6453)]
     assert path.total_miles == pytest.approx(100)
     assert path.driving_seconds == pytest.approx(7200)
     assert path.road_at(50) == "I-80"
 
 
-def test_routes_found_during_an_outage_are_kept_only_briefly(monkeypatch):
+@pytest.mark.parametrize(
+    ("problem", "kept_seconds"),
+    [
+        (UpstreamError("x", "down"), routing.UNSETTLED_SECONDS),
+        (NoRoadError("x", "none"), routing.CACHE_SECONDS),
+    ],
+)
+def test_the_second_service_takes_over(monkeypatch, problem, kept_seconds):
+    def fail(tonnes):
+        raise problem
+
     kept = []
     monkeypatch.setattr(routing.cache, "set", lambda key, found, seconds: kept.append(seconds))
-    monkeypatch.setattr(routing, "Osrm", lambda: FakeEngine([DIRECT, NORTH, SOUTH]))
-    for problem in (UpstreamError("x", "down"), NoRoadError("x", "none")):
-        monkeypatch.setattr(routing, "Valhalla", lambda tonnes, p=problem: Failing(p))
-        find_routes(ORIGIN, DESTINATION, 40_000)
-    assert kept == [routing.UNSETTLED_SECONDS, routing.CACHE_SECONDS]
-
-
-@pytest.mark.parametrize("problem", [UpstreamError("x", "down"), NoRoadError("x", "none")])
-def test_the_second_service_takes_over(monkeypatch, problem):
-    engine = FakeEngine([DIRECT, NORTH, SOUTH])
-    engine.truck_profile = False
-    monkeypatch.setattr(routing, "Valhalla", lambda tonnes: Failing(problem))
-    monkeypatch.setattr(routing, "Osrm", lambda: engine)
+    monkeypatch.setattr(routing, "Valhalla", fail)
+    monkeypatch.setattr(routing, "Osrm", lambda: FakeEngine([DIRECT, NORTH, SOUTH], (), False))
     assert not find_routes(ORIGIN, DESTINATION, 40_000).truck_profile
+    assert kept == [kept_seconds]
 
 
 def test_trips_over_the_truck_limit_go_straight_to_the_second_service(monkeypatch):
@@ -242,6 +239,7 @@ def test_routes_are_named_by_what_sets_them_apart():
     d = Path(DIRECT.points, [0, 100], [0, 1], [(0, "I-70"), (97, "US-6")])
     assert name_routes([c, d]) == ["I-70 / CO-9", "I-70 / US-6"]
     assert name_routes([a, a]) == ["I-70, option 1", "I-70, option 2"]
+    assert name_routes([DIRECT]) == ["Local roads"]
 
 
 def test_simplify_keeps_the_shape():
@@ -249,15 +247,6 @@ def test_simplify_keeps_the_shape():
     light = simplify(points, 0.03)
     assert light[0] == points[0] and light[-1] == points[-1]
     assert len(light) == 3
-
-
-def test_decode_polyline():
-    # The worked example from the format's documentation, which uses 5 decimal places.
-    assert decode("_p~iF~ps|U_ulLnnqC_mqNvxq`@", precision=5) == [
-        (38.5, -120.2),
-        (40.7, -120.95),
-        (43.252, -126.453),
-    ]
 
 
 def test_offset_goes_the_right_way():

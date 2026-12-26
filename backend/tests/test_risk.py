@@ -10,59 +10,41 @@ LOW, MODERATE, HIGH, SEVERE, NO_TRAVEL = Risk
 
 
 @pytest.mark.parametrize(
-    ("mph", "expected"),
+    ("scale", "value", "expected"),
     [
-        (0, LOW),
-        (24.9, LOW),
-        (25, MODERATE),
-        (34, MODERATE),
-        (34.9, MODERATE),  # not rounded up to 35
-        (35, HIGH),
-        (44.9, HIGH),
-        (45, SEVERE),
-        (54.9, SEVERE),
-        (55, NO_TRAVEL),
-        (90, NO_TRAVEL),
+        (WIND, 0, LOW),
+        (WIND, 24.9, LOW),
+        (WIND, 25, MODERATE),
+        (WIND, 34, MODERATE),
+        (WIND, 34.9, MODERATE),  # not rounded up to 35
+        (WIND, 35, HIGH),
+        (WIND, 44.9, HIGH),
+        (WIND, 45, SEVERE),
+        (WIND, 54.9, SEVERE),
+        (WIND, 55, NO_TRAVEL),
+        (WIND, 90, NO_TRAVEL),
+        (RAIN, 0, LOW),
+        (RAIN, 0.099, LOW),
+        (RAIN, 0.10, MODERATE),
+        (RAIN, 0.249, MODERATE),
+        (RAIN, 0.25, HIGH),  # shared edge: the higher band
+        (RAIN, 0.499, HIGH),
+        (RAIN, 0.50, SEVERE),  # shared edge: the higher band
+        (RAIN, 1.00, SEVERE),  # the table says No Travel is *over* 1.00
+        (RAIN, 1.001, NO_TRAVEL),
+        (SNOW, 0, LOW),
+        (SNOW, 0.499, LOW),
+        (SNOW, 0.5, MODERATE),
+        (SNOW, 0.999, MODERATE),
+        (SNOW, 1.0, HIGH),
+        (SNOW, 1.999, HIGH),
+        (SNOW, 2.0, SEVERE),
+        (SNOW, 3.0, SEVERE),  # the table says No Travel is *over* 3.0
+        (SNOW, 3.001, NO_TRAVEL),
     ],
 )
-def test_wind_bands(mph, expected):
-    assert WIND.classify(mph) == expected
-
-
-@pytest.mark.parametrize(
-    ("inches", "expected"),
-    [
-        (0, LOW),
-        (0.099, LOW),
-        (0.10, MODERATE),
-        (0.249, MODERATE),
-        (0.25, HIGH),  # shared edge: the higher band
-        (0.499, HIGH),
-        (0.50, SEVERE),  # shared edge: the higher band
-        (1.00, SEVERE),  # the table says No Travel is *over* 1.00
-        (1.001, NO_TRAVEL),
-    ],
-)
-def test_rain_bands(inches, expected):
-    assert RAIN.classify(inches) == expected
-
-
-@pytest.mark.parametrize(
-    ("inches", "expected"),
-    [
-        (0, LOW),
-        (0.499, LOW),
-        (0.5, MODERATE),
-        (0.999, MODERATE),
-        (1.0, HIGH),
-        (1.999, HIGH),
-        (2.0, SEVERE),
-        (3.0, SEVERE),  # the table says No Travel is *over* 3.0
-        (3.001, NO_TRAVEL),
-    ],
-)
-def test_snow_bands(inches, expected):
-    assert SNOW.classify(inches) == expected
+def test_bands(scale, value, expected):
+    assert scale.classify(value) == expected
 
 
 @pytest.mark.parametrize(
@@ -126,4 +108,4 @@ def test_heatmap_severity_always_matches_the_checkpoint_band():
             bands, level = assess(weather, load), severity(weather, load)
             # int(x * 50) // 50 is what the browser recovers from the JSON.
             for name in ("wind", "rain", "snow", "overall"):
-                assert int(getattr(level, name) * 50) // 50 == getattr(bands, name)
+                assert int(level[name] * 50) // 50 == getattr(bands, name)

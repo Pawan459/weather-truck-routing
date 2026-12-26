@@ -11,6 +11,7 @@ Two details decide whether a checkpoint gets the right hour:
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import batched
 from math import ceil
 from time import time
 
@@ -76,13 +77,13 @@ def get_forecasts(points: Iterable[Point], start: float, end: float) -> dict[Poi
     first = int(start // DAY) * DAY
     windows = ceil((end + 2 * HOUR - first) / WINDOW)
     last = min(first + windows * WINDOW, forecast_end())
-    places = list(dict.fromkeys(map(place_key, points)))
-    keys = {place: f"weather:{place[0]}:{place[1]}:{first}:{last}" for place in places}
+    places = map(place_key, points)
+    keys = {(lat, lon): f"weather:{lat}:{lon}:{first}:{last}" for lat, lon in places}
     cached = cache.get_many(keys.values())
     found = {place: cached[key] for place, key in keys.items() if key in cached}
-    missing = [place for place in places if place not in found]
-    for i in range(0, len(missing), PLACES_PER_CALL):
-        fresh = _fetch(missing[i : i + PLACES_PER_CALL], first, last)
+    missing = [place for place in keys if place not in found]
+    for batch in batched(missing, PLACES_PER_CALL, strict=False):
+        fresh = _fetch(batch, first, last)
         found |= fresh
         # A gap may be filled at the next try, so only whole forecasts are kept.
         whole = {keys[p]: f for p, f in fresh.items() if None not in (*f.wind, *f.rain, *f.snow)}
@@ -97,7 +98,7 @@ def forecast_end() -> int:
 
 
 @reading(SERVICE)
-def _fetch(places: list[Point], first: int, last: int) -> dict[Point, Forecast]:
+def _fetch(places: Iterable[Point], first: int, last: int) -> dict[Point, Forecast]:
     params = {
         "latitude": ",".join(str(lat) for lat, _ in places),
         "longitude": ",".join(str(lon) for _, lon in places),

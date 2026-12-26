@@ -38,7 +38,8 @@ def send_request(
     Dropped connections and 5xx answers are tried again after a pause. 4xx answers are
     returned, because only the caller knows what they mean.
     """
-    for pause in (*RETRY_PAUSES, None):
+    for pause in (0, *RETRY_PAUSES):
+        time.sleep(pause)
         _wait_for_turn(urlsplit(url).netloc, min_gap)
         try:
             response = _client.request(method, url, **kwargs)
@@ -46,28 +47,25 @@ def send_request(
             raise UpstreamError(
                 "timeout", f"{service} took too long to answer. Try again."
             ) from error
-        except httpx.HTTPError as error:
-            if pause is None:
-                raise UpstreamError(
-                    "unreachable", f"{service} cannot be reached. Try again."
-                ) from error
-        else:
-            if response.status_code == 429:
-                raise _busy(service, response)
-            if response.status_code < 500:
-                return response
-        if pause is not None:
-            time.sleep(pause)
-    raise UpstreamError("unavailable", f"{service} is not available right now. Try again.")
+        except httpx.HTTPError:
+            failure = UpstreamError("unreachable", f"{service} cannot be reached. Try again.")
+            continue
+        if response.status_code == 429:
+            raise _busy(service, response)
+        if response.status_code < 500:
+            return response
+        failure = UpstreamError("unavailable", f"{service} is not available right now. Try again.")
+    raise failure
 
 
 def _busy(service: str, response: httpx.Response) -> UpstreamError:
     wait = response.headers.get("Retry-After", "")
-    seconds = int(wait) if wait.isdigit() else 60
-    when = "in a minute" if seconds <= 90 else "later today"
-    return UpstreamError(
-        "busy", f"{service} has reached its free limit. Try again {when}.", seconds
-    )
+    # Open-Meteo names the limit in its answer: minutely, hourly or daily.
+    long = any(limit in response.text.lower() for limit in ("hourly", "daily"))
+    seconds = int(wait) if wait.isdigit() else 3600 if long else 60
+    when = "in a minute" if seconds <= 90 else "later"
+    message = f"{service} has reached its free limit. Try again {when}."
+    return UpstreamError("busy", message, retry_after=seconds)
 
 
 def _wait_for_turn(host: str, min_gap: float) -> None:

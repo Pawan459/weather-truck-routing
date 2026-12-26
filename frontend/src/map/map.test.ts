@@ -10,10 +10,8 @@ const length = (line: LonLat[]) =>
 test("a route is cut into the miles each checkpoint covers", () => {
   const line: LonLat[] = Array.from({ length: 41 }, (_, i) => [-105 - i / 20, 40]);
   const miles = length(line);
-  const covers = [12.5, 25, 25, miles - 62.5];
+  const covers = [12.5, 25, 12.5 + (miles - 50) / 2, (miles - 50) / 2];
   const checkpoints = [0, 25, 50, miles].map((mile, i) => checkpoint(mile, covers[i]!));
-  checkpoints[2]!.covers_miles = 12.5 + (miles - 50) / 2;
-  checkpoints[3]!.covers_miles = (miles - 50) / 2;
 
   const pieces = stretches({ line, checkpoints, miles });
   expect(pieces).toHaveLength(4);

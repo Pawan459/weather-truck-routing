@@ -18,6 +18,12 @@ export function mercator([lon, lat]: LonLat): [number, number] {
   return [lon / 360 + 0.5, y];
 }
 
+/** The point a share `t` of the way from one point to the next. */
+export const between = (from: LonLat, to: LonLat, t: number): LonLat => [
+  from[0] + (to[0] - from[0]) * t,
+  from[1] + (to[1] - from[1]) * t,
+];
+
 /**
  * Cut a route's line into one piece per checkpoint: the miles that checkpoint stands for.
  * This draws exactly the attribution the server used to add up miles by risk.
@@ -37,10 +43,9 @@ export function stretches(route: Pick<Route, "line" | "checkpoints" | "miles">):
   for (let c = 0; c < checkpoints.length - 1; c++) {
     const cut = (checkpoints[c]!.mile + checkpoints[c + 1]!.mile) / 2;
     while (i < line.length - 1 && reached[i]! * scale < cut) piece.push(line[i++]!);
-    const [a, b] = [line[i - 1]!, line[i]!];
     const [from, to] = [reached[i - 1]! * scale, reached[i]! * scale];
     const t = to > from ? Math.min(Math.max((cut - from) / (to - from), 0), 1) : 0;
-    const at: LonLat = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const at = between(line[i - 1]!, line[i]!, t);
     piece.push(at);
     pieces.push(piece);
     piece = [at];
@@ -52,11 +57,12 @@ export function stretches(route: Pick<Route, "line" | "checkpoints" | "miles">):
 
 /**
  * The checkpoint farthest from every other route: the clearest place for a route's label.
- * The first and last tenth are left alone, because the Start and End labels sit there.
+ * The first and last tenth are left alone, because the Start and End labels sit there. A trip
+ * too short for a checkpoint in between uses the middle of its line.
  */
 export function labelSpot(route: Route, others: Route[]): LonLat {
   const theirs = others.flatMap((other) => other.checkpoints.map((c) => c.position));
-  let best = route.checkpoints[Math.floor(route.checkpoints.length / 2)]!.position;
+  let best = route.line[Math.floor(route.line.length / 2)]!;
   let clearance = 0;
   for (const { position, mile } of route.checkpoints) {
     if (mile < route.miles * 0.1 || mile > route.miles * 0.9) continue;

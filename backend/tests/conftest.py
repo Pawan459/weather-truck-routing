@@ -4,13 +4,9 @@ from tests import replay
 
 
 @pytest.fixture
-def recorded(monkeypatch):
-    """Answer upstream calls from a recording, with the clock set to when it was made."""
-
-    def use(name: str) -> replay.Recording:
-        return replay.install(name, monkeypatch.setattr)
-
-    return use
+def recording(monkeypatch):
+    """Answer upstream calls from the recording, with the clock set to when it was made."""
+    return replay.install("cheyenne-laramie", monkeypatch.setattr)
 
 
 @pytest.fixture(autouse=True)

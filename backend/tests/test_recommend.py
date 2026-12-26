@@ -5,7 +5,7 @@ from planner.domain.risk import Risk
 
 
 def route(name, severe=0.0, high=0.0, average=0.0, minutes=600, blocked=0.0):
-    return RouteScore(name, severe, high, average, minutes, blocked, blocked > 0)
+    return RouteScore(blocked > 0, blocked, severe, high, average, minutes, name)
 
 
 def test_fewest_severe_miles_beats_everything_after_it():

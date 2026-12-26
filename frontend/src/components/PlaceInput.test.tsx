@@ -25,7 +25,7 @@ function Field() {
     setPlace(next);
     picked(next);
   };
-  return <PlaceInput label="Origin" placeholder="" value={place} onChange={change} />;
+  return <PlaceInput label="Origin" value={place} onChange={change} />;
 }
 
 test("suggestions can be picked with the keyboard alone", async () => {

@@ -111,20 +111,16 @@ export class ApiError extends Error {
 }
 
 async function call<T>(path: string, signal: AbortSignal, body?: TripRequest): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(`/api/${path}`, {
-      signal,
-      ...(body && {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      }),
-    });
-  } catch (error) {
-    if (signal.aborted) throw error;
+  const response = await fetch(`/api/${path}`, {
+    signal,
+    ...(body && {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  }).catch(() => {
     throw new ApiError("Cannot reach the server. Check your connection and try again.");
-  }
+  });
   const data = await response.json().catch(() => null);
   if (!response.ok || data === null) {
     throw new ApiError(
@@ -139,8 +135,12 @@ async function call<T>(path: string, signal: AbortSignal, body?: TripRequest): P
 export const fetchPlan = (trip: TripRequest, signal: AbortSignal) =>
   call<Plan>("plan", signal, trip);
 
-export const fetchHeatmap = (trip: TripRequest, signal: AbortSignal) =>
-  call<Heatmap>("heatmap", signal, trip);
+/** Asks for the places and the exact moment the plan settled on, so both views agree. */
+export const fetchHeatmap = ({ departure, ...trip }: Plan["trip"], signal: AbortSignal) =>
+  call<Heatmap>("heatmap", signal, {
+    ...trip,
+    departure: new Date(departure.at * 1000).toISOString(),
+  });
 
 export const searchPlaces = (text: string, signal: AbortSignal) =>
   call<{ places: Required<Place>[] }>(`places?q=${encodeURIComponent(text)}`, signal);

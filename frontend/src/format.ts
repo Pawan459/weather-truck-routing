@@ -1,29 +1,19 @@
 import type { Condition, LocalTime } from "./api";
 
 /** The server sends wall-clock text. Reading it as UTC keeps the browser's own zone out of it. */
-const wallClock = (time: LocalTime) => new Date(`${time.local}:00Z`);
-
-const clockFormat = new Intl.DateTimeFormat("en-US", {
-  hour: "numeric",
-  minute: "2-digit",
-  timeZone: "UTC",
-});
-const dayFormat = new Intl.DateTimeFormat("en-US", {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-const weekdayFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
+function formatter(options: Intl.DateTimeFormatOptions) {
+  const format = new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" });
+  return (time: LocalTime) => format.format(new Date(`${time.local}:00Z`));
+}
+const weekday = formatter({ weekday: "short" });
+const date = formatter({ weekday: "short", month: "short", day: "numeric" });
 
 /** 7:49 AM */
-export const clock = (time: LocalTime) => clockFormat.format(wallClock(time));
+export const clock = formatter({ hour: "numeric", minute: "2-digit" });
 /** Tue 7:49 AM */
-export const dayClock = (time: LocalTime) =>
-  `${weekdayFormat.format(wallClock(time))} ${clock(time)}`;
+export const dayClock = (time: LocalTime) => `${weekday(time)} ${clock(time)}`;
 /** Tue, Dec 22, 7:49 AM MST */
-export const fullTime = (time: LocalTime) =>
-  `${dayFormat.format(wallClock(time))}, ${clock(time)} ${time.zone}`;
+export const fullTime = (time: LocalTime) => `${date(time)}, ${clock(time)} ${time.zone}`;
 
 /** 9 h 5 min */
 export function duration(minutes: number): string {
@@ -33,8 +23,7 @@ export function duration(minutes: number): string {
   return rest ? `${hours} h ${rest} min` : `${hours} h`;
 }
 
-export const miles = (value: number) =>
-  `${Math.round(value).toLocaleString("en-US")} mi`;
+export const miles = (value: number) => `${Math.round(value).toLocaleString("en-US")} mi`;
 
 export const pounds = (value: number) => `${value.toLocaleString("en-US")}\u00a0lb`;
 
@@ -45,4 +34,4 @@ export function amount(condition: Condition, value: number): string {
 }
 
 /** "Denver, Colorado" becomes "Denver" where space is short. */
-export const shortPlace = (label: string) => label.split(",")[0] ?? label;
+export const shortPlace = (label: string) => label.split(",")[0]!;

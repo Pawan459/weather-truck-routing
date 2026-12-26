@@ -1,12 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ApiError,
-  fetchHeatmap,
-  fetchPlan,
-  type Heatmap,
-  type Plan,
-  type TripRequest,
-} from "./api";
+import { ApiError, fetchHeatmap, fetchPlan, type Heatmap, type Plan, type TripRequest } from "./api";
 
 export type Load<T> =
   | { status: "idle" }
@@ -23,35 +16,26 @@ const LONGEST_WAIT = 90;
 export function usePlanner() {
   const [plan, setPlan] = useState<Load<Plan>>({ status: "idle" });
   const [heatmap, setHeatmap] = useState<Load<Heatmap>>({ status: "idle" });
-  const running = useRef<AbortController | null>(null);
-  const lastTrip = useRef<TripRequest | null>(null);
+  const running = useRef(new AbortController());
 
-  const loadHeatmap = useCallback(async () => {
-    const trip = lastTrip.current;
-    const signal = running.current?.signal;
-    if (trip && signal) await load(() => fetchHeatmap(trip, signal), signal, setHeatmap);
+  const loadHeatmap = useCallback(async ({ trip }: Plan) => {
+    const { signal } = running.current;
+    await load(() => fetchHeatmap(trip, signal), signal, setHeatmap);
   }, []);
 
   const submit = useCallback(
     async (trip: TripRequest) => {
-      running.current?.abort();
-      const { signal } = (running.current = new AbortController());
+      running.current.abort();
+      running.current = new AbortController();
+      const { signal } = running.current;
       setHeatmap({ status: "idle" });
       const found = await load(() => fetchPlan(trip, signal), signal, setPlan);
-      if (!found) return;
-      // Reuse the places and the exact moment the server settled on, so both views agree.
-      lastTrip.current = {
-        ...trip,
-        origin: found.trip.origin,
-        destination: found.trip.destination,
-        departure: new Date(found.trip.departure.at * 1000).toISOString(),
-      };
-      await loadHeatmap();
+      if (found) await loadHeatmap(found);
     },
     [loadHeatmap],
   );
 
-  useEffect(() => () => running.current?.abort(), []);
+  useEffect(() => () => running.current.abort(), []);
 
   return { plan, heatmap, submit, loadHeatmap };
 }
@@ -62,8 +46,8 @@ async function load<T>(
   signal: AbortSignal,
   set: (state: Load<T>) => void,
 ): Promise<T | null> {
-  set({ status: "loading" });
   for (let attempt = 1; ; attempt++) {
+    set({ status: "loading" });
     try {
       const data = await request();
       if (signal.aborted) return null;
@@ -83,7 +67,6 @@ async function load<T>(
         await new Promise((done) => setTimeout(done, 1000));
         if (signal.aborted) return null;
       }
-      set({ status: "loading" });
     }
   }
 }

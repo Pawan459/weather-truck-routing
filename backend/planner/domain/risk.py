@@ -11,6 +11,7 @@ Edges the risk table leaves open, and what we chose:
 * Load rules print ">30,000 lb" and ">40,000 lb", so exactly 40,000 lb is not over.
 """
 
+from bisect import bisect_right
 from dataclasses import dataclass
 from enum import IntEnum
 
@@ -31,38 +32,25 @@ class Scale:
     """The lower edge of each band above Low for one kind of weather."""
 
     unit: str
-    moderate: float
-    high: float
-    severe: float
-    no_travel: float
+    edges: tuple[float, float, float, float]  # Moderate, High, Severe, No Travel
     no_travel_includes_edge: bool
 
-    @property
-    def edges(self) -> tuple[float, float, float, float]:
-        return (self.moderate, self.high, self.severe, self.no_travel)
-
     def classify(self, value: float) -> Risk:
-        if value > self.no_travel or (self.no_travel_includes_edge and value == self.no_travel):
-            return Risk.NO_TRAVEL
-        if value >= self.severe:
+        if value == self.edges[-1] and not self.no_travel_includes_edge:
             return Risk.SEVERE
-        if value >= self.high:
-            return Risk.HIGH
-        if value >= self.moderate:
-            return Risk.MODERATE
-        return Risk.LOW
+        return Risk(bisect_right(self.edges, value))  # how many edges the value has reached
 
     def position_in_band(self, value: float) -> float:
         """How far a value sits through its own band, from 0 up to (not including) 1."""
         band = self.classify(value)
         lower = (0.0, *self.edges)[band]
-        upper = (*self.edges, self.no_travel * 1.5)[band]
+        upper = (*self.edges, self.edges[-1] * 1.5)[band]
         return min((value - lower) / (upper - lower), 0.999)
 
 
-WIND = Scale("mph", 25, 35, 45, 55, no_travel_includes_edge=True)
-RAIN = Scale("in/hr", 0.10, 0.25, 0.50, 1.00, no_travel_includes_edge=False)
-SNOW = Scale("in/hr", 0.5, 1.0, 2.0, 3.0, no_travel_includes_edge=False)
+WIND = Scale("mph", (25, 35, 45, 55), no_travel_includes_edge=True)
+RAIN = Scale("in/hr", (0.10, 0.25, 0.50, 1.00), no_travel_includes_edge=False)
+SNOW = Scale("in/hr", (0.5, 1.0, 2.0, 3.0), no_travel_includes_edge=False)
 
 
 @dataclass(frozen=True)
@@ -108,27 +96,16 @@ def assess(weather: Weather, load_lb: float) -> Assessment:
     )
 
 
-@dataclass(frozen=True)
-class Severity:
-    """Risk as a number for the heatmap: the band (0-4) plus the position inside it.
+def severity(weather: Weather, load_lb: float) -> dict[str, float]:
+    """Risk for each heatmap layer: the band (0-4) plus how far into the band the value is.
 
     The whole part always equals the band from `assess`, so a heatmap colour can never
     disagree with a checkpoint that has the same weather.
     """
-
-    wind: float
-    rain: float
-    snow: float
-
-    @property
-    def overall(self) -> float:
-        return max(self.wind, self.rain, self.snow)
-
-
-def severity(weather: Weather, load_lb: float) -> Severity:
     bands = assess(weather, load_lb)
-    return Severity(
-        wind=bands.wind + WIND.position_in_band(weather.wind_mph),
-        rain=bands.rain + RAIN.position_in_band(weather.rain_in_hr),
-        snow=bands.snow + SNOW.position_in_band(weather.snow_in_hr),
-    )
+    layers = {
+        "wind": bands.wind + WIND.position_in_band(weather.wind_mph),
+        "rain": bands.rain + RAIN.position_in_band(weather.rain_in_hr),
+        "snow": bands.snow + SNOW.position_in_band(weather.snow_in_hr),
+    }
+    return {"overall": max(layers.values()), **layers}

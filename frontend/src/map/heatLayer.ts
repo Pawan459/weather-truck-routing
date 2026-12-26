@@ -27,7 +27,6 @@ precision highp sampler2DArray;
 uniform sampler2DArray u_severity; // one layer per hour
 uniform sampler2D u_mask;          // the soft-edged band around the routes
 uniform vec4 u_grid;               // west, south, lon step, lat step
-uniform vec2 u_size;               // columns, rows
 uniform float u_hour;
 uniform float u_strength;
 uniform vec3 u_colors[5];
@@ -44,11 +43,11 @@ void main() {
   float lon = v_place.x * 360.0 - 180.0;
   float lat = degrees(atan(sinh(PI * (1.0 - 2.0 * v_place.y))));
   vec2 cell = (vec2(lon, lat) - u_grid.xy) / u_grid.zw;
-  vec2 at = (cell + 0.5) / u_size;
+  vec2 at = (cell + 0.5) / vec2(textureSize(u_severity, 0).xy);
 
   float before = floor(u_hour);
   float raw = mix(texture(u_severity, vec3(at, before)).r,
-                  texture(u_severity, vec3(at, min(before + 1.0, 48.0))).r,
+                  texture(u_severity, vec3(at, before + 1.0)).r,
                   u_hour - before);
   float severity = raw * 255.0 / 50.0; // 0-1 Low, 1-2 Moderate ... 4-5 No Travel
 
@@ -70,20 +69,16 @@ const MASK_PIXELS = 1024;
 export class HeatLayer implements CustomLayerInterface {
   readonly id = "heat";
   readonly type = "custom";
-  readonly renderingMode = "2d";
 
   hour = 0;
   layer: Layer = "overall";
   colors: string[] = [];
-  /** Night maps need a little more ink. */
-  strength = 1;
+  strength = 1; // how dense the shading is
+  data: { heatmap: Heatmap; lines: LonLat[][] } | null = null;
 
   private program: WebGLProgram | null = null;
-  private vertices: WebGLVertexArrayObject | null = null;
   private severity = new Map<Layer, WebGLTexture>();
   private mask: WebGLTexture | null = null;
-  private data: { heatmap: Heatmap; lines: LonLat[][] } | null = null;
-  private bounds: [number, number, number, number] = [0, 0, 0, 0];
   private needsUpload = false;
 
   setData(heatmap: Heatmap | null, lines: LonLat[][]) {
@@ -93,75 +88,54 @@ export class HeatLayer implements CustomLayerInterface {
 
   onAdd(_map: unknown, gl: WebGL2RenderingContext) {
     // A theme change adds this layer again without removing it. Everything uploaded still holds.
-    if (this.program && gl.isProgram(this.program)) return;
-    this.severity.clear();
-    this.mask = null;
+    if (gl.isProgram(this.program)) return;
     this.program = link(gl);
-    this.vertices = gl.createVertexArray();
+    for (const layer of LAYERS) this.severity.set(layer, smoothTexture(gl, gl.TEXTURE_2D_ARRAY));
+    this.mask = smoothTexture(gl, gl.TEXTURE_2D);
     this.needsUpload = true;
   }
 
-  onRemove(_map: unknown, gl: WebGL2RenderingContext) {
-    gl.deleteProgram(this.program);
-    gl.deleteVertexArray(this.vertices);
-    gl.deleteTexture(this.mask);
-    for (const texture of this.severity.values()) gl.deleteTexture(texture);
-    this.severity.clear();
-    this.program = this.mask = null;
-  }
-
   render(gl: WebGL2RenderingContext, input: CustomRenderMethodInput) {
-    if (!this.data || !this.program) return;
-    if (this.needsUpload) this.upload(gl);
-    const { heatmap } = this.data;
-    const uniform = (name: string) => gl.getUniformLocation(this.program!, name);
-
+    if (!this.data) return;
     gl.useProgram(this.program);
-    gl.bindVertexArray(this.vertices);
+    if (this.needsUpload) this.upload(gl, this.data.heatmap, this.data.lines);
+
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.severity.get(this.layer)!);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.mask);
-    gl.uniform1i(uniform("u_severity"), 0);
-    gl.uniform1i(uniform("u_mask"), 1);
-    gl.uniformMatrix4fv(uniform("u_matrix"), false, input.defaultProjectionData.mainMatrix);
-    gl.uniform4f(uniform("u_bounds"), ...this.bounds);
-    gl.uniform4f(uniform("u_grid"), heatmap.west, heatmap.south, heatmap.lon_step, heatmap.lat_step);
-    gl.uniform2f(uniform("u_size"), heatmap.cols, heatmap.rows);
-    gl.uniform1f(uniform("u_hour"), this.hour);
-    gl.uniform1f(uniform("u_strength"), this.strength);
-    gl.uniform3fv(uniform("u_colors"), this.colors.flatMap(rgb));
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniformMatrix4fv(this.uniform(gl, "u_matrix"), false, input.defaultProjectionData.mainMatrix);
+    gl.uniform1f(this.uniform(gl, "u_hour"), this.hour);
+    gl.uniform1f(this.uniform(gl, "u_strength"), this.strength);
+    gl.uniform3fv(this.uniform(gl, "u_colors"), this.colors.flatMap(rgb));
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    gl.bindVertexArray(null);
   }
 
-  private upload(gl: WebGL2RenderingContext) {
-    const { heatmap, lines } = this.data!;
-    const { rows, cols, south, west, lat_step, lon_step } = heatmap;
+  /** Everything that stays the same until the next trip: the images and where they lie. */
+  private upload(gl: WebGL2RenderingContext, heatmap: Heatmap, lines: LonLat[][]) {
+    const { rows, cols, south, west, lat_step, lon_step, times } = heatmap;
     const [left, bottom] = mercator([west, south]);
     const [right, top] = mercator([west + (cols - 1) * lon_step, south + (rows - 1) * lat_step]);
-    this.bounds = [left, top, right, bottom];
 
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    for (const layer of LAYERS) {
-      const texture = this.severity.get(layer) ?? gl.createTexture();
-      this.severity.set(layer, texture);
+    for (const [layer, texture] of this.severity) {
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
       const pixels = stack(heatmap, layer);
-      const hours = heatmap.times.length;
-      gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, cols, rows, hours, 0, gl.RED, gl.UNSIGNED_BYTE, pixels);
-      smooth(gl, gl.TEXTURE_2D_ARRAY);
+      gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, cols, rows, times.length, 0, gl.RED, gl.UNSIGNED_BYTE, pixels);
     }
-    this.mask ??= gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.mask);
-    const band = drawBand(lines, this.bounds, heatmap.half_width_miles);
+    const band = drawBand(lines, [left, top, right, bottom], heatmap.half_width_miles);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, band);
-    smooth(gl, gl.TEXTURE_2D);
+
+    gl.uniform1i(this.uniform(gl, "u_severity"), 0);
+    gl.uniform1i(this.uniform(gl, "u_mask"), 1);
+    gl.uniform4f(this.uniform(gl, "u_bounds"), left, top, right, bottom);
+    gl.uniform4f(this.uniform(gl, "u_grid"), west, south, lon_step, lat_step);
     this.needsUpload = false;
+  }
+
+  private uniform(gl: WebGL2RenderingContext, name: string) {
+    return gl.getUniformLocation(this.program!, name);
   }
 }
 
@@ -212,11 +186,14 @@ function drawBand(
   return canvas;
 }
 
-function smooth(gl: WebGL2RenderingContext, target: number) {
+function smoothTexture(gl: WebGL2RenderingContext, target: number): WebGLTexture {
+  const texture = gl.createTexture();
+  gl.bindTexture(target, texture);
   gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return texture;
 }
 
 function link(gl: WebGL2RenderingContext): WebGLProgram {
