@@ -12,7 +12,11 @@ import { fromLink, toLink } from "./tripLink";
 import { usePlanner } from "./usePlanner";
 
 // The map library is large, so the form is ready to use while it loads.
-const MapView = lazy(() => import("./components/MapView"));
+const MapView = lazy(() =>
+  import("./components/MapView").catch(() => ({
+    default: () => <p className="map map-message">The map could not load. Reload to try again.</p>,
+  })),
+);
 
 /** What the user is looking at. It belongs to one plan, so a new plan starts fresh. */
 interface Selection {
@@ -22,13 +26,12 @@ interface Selection {
 }
 
 export function App() {
-  const { plan, heatmap, submit, retryHeatmap } = usePlanner();
+  const { plan, heatmap, submit, loadHeatmap } = usePlanner();
   const [theme, toggleTheme] = useTheme();
   const [chosen, setChosen] = useState<Selection | null>(null);
   const [editing, setEditing] = useState<Plan | null>(null);
   const [request, setRequest] = useState(() => fromLink(window.location.search));
-  const linked = useRef(request);
-  const map = useRef<TripMap>(null);
+  const [map, setMap] = useState<TripMap | null>(null);
   const results = useRef<HTMLHeadingElement>(null);
   const stage = useRef<HTMLElement>(null);
 
@@ -45,7 +48,8 @@ export function App() {
 
   // Opened from a link, or reloaded: plan that trip at once.
   useEffect(() => {
-    if (linked.current) void submit(linked.current);
+    const linked = fromLink(window.location.search);
+    if (linked) void submit(linked);
   }, [submit]);
 
   const planTrip = (trip: TripRequest) => {
@@ -106,25 +110,26 @@ export function App() {
 
       <section className="stage" aria-label="Map and forecast" ref={stage}>
         <Suspense fallback={<p className="map map-message">Loading the map</p>}>
-        <MapView
-          ref={map}
-          theme={theme}
-          plan={data}
-          heatmap={heatmap.status === "ready" ? heatmap.data : null}
-          routeId={selected?.id ?? null}
-          checkpoint={checkpoint}
-          onRoute={select}
-          onCheckpoint={select}
-          onPopupClosed={() => selected && select(selected.id)}
-        />
+          <MapView
+            map={map}
+            onMap={setMap}
+            theme={theme}
+            plan={data}
+            heatmap={heatmap.status === "ready" ? heatmap.data : null}
+            routeId={selected?.id ?? null}
+            checkpoint={checkpoint}
+            onSelect={select}
+            onPopupClosed={() => selected && select(selected.id)}
+          />
         </Suspense>
         {data && (
           <Forecast
             key={JSON.stringify(data.trip)}
             heatmap={heatmap}
             rules={data.rules}
+            loadLb={data.trip.load_lb}
             map={map}
-            onRetry={retryHeatmap}
+            onRetry={loadHeatmap}
           />
         )}
       </section>

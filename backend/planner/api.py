@@ -189,7 +189,12 @@ def _notices(plan: Plan) -> list[str]:
             "cover this trip. Check bridge heights and weight limits."
         )
     count = len(plan.routes)
-    if count < 3:
+    if not plan.route_set.settled:
+        notices.append(
+            "A routing service did not answer, so a better choice of routes may be missing. "
+            "Plan this trip again in five minutes."
+        )
+    elif count < 3:
         found = (
             "Only one road route exists" if count == 1 else f"Only {count} different routes exist"
         )
@@ -208,7 +213,6 @@ def _route_json(route: PlannedRoute, index: int, rank: int, trip: Trip) -> dict:
     miles = dict.fromkeys(Risk, 0.0)
     for mark in marks:
         miles[mark.risk.overall] += mark.checkpoint.covers_miles
-    first_frame = trip.departure // HOUR * HOUR
     return {
         "id": _route_id(index),
         "rank": rank,
@@ -216,8 +220,7 @@ def _route_json(route: PlannedRoute, index: int, rank: int, trip: Trip) -> dict:
         "miles": round(route.path.total_miles, 1),
         "driving_minutes": round(route.path.driving_seconds / 60),
         "travel_minutes": route.score.travel_minutes,
-        "arrival": marks[-1]
-        and _local_time(marks[-1].eta, timezone_at(marks[-1].checkpoint.point)),
+        "arrival": _local_time(marks[-1].eta, timezone_at(marks[-1].checkpoint.point)),
         "worst_risk": max(mark.risk.overall for mark in marks),
         "average_risk": route.score.average_risk,
         "miles_by_risk": [round(miles[risk], 1) for risk in Risk],
@@ -225,15 +228,12 @@ def _route_json(route: PlannedRoute, index: int, rank: int, trip: Trip) -> dict:
         "checkpoints": [_checkpoint_json(mark) for mark in marks],
         "stops": [
             {
-                "position": _lon_lat(point),
                 "minutes": stop.duration // 60,
                 "begins": _local_time(begins, timezone_at(point)),
             }
             for stop, point, begins in stop_details(route, trip.departure)
         ],
-        "truck_by_hour": [
-            _lon_lat(p) for p in hourly_positions(route, trip.departure, first_frame)
-        ],
+        "truck_by_hour": [_lon_lat(p) for p in hourly_positions(route, trip.departure)],
     }
 
 
@@ -282,7 +282,7 @@ def _route_id(index: int | None) -> str | None:
 
 
 def _place_json(place: Place) -> dict:
-    return {"label": place.label, "lat": place.lat, "lon": place.lon, "timezone": place.timezone}
+    return {"label": place.label, "lat": place.lat, "lon": place.lon}
 
 
 def _scale_json(scale: Scale) -> dict:

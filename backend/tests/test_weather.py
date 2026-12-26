@@ -40,6 +40,15 @@ def test_a_missing_value_is_never_treated_as_calm():
     assert gap.at(START + HOUR) is None
 
 
+def test_a_forecast_with_a_gap_is_asked_for_again(monkeypatch):
+    gap = httpx.Response(200, json=answer(rain=[0.0, None, 0.0]))
+    requests = upstream(monkeypatch, gap, httpx.Response(200, json=answer()))
+    for _ in range(3):
+        found = get_forecasts([(40, -100)], START, START + HOUR)
+    assert len(requests) == 2
+    assert None not in found[(40, -100)].rain
+
+
 def answer(units=None, **hourly):
     hours = [START // 86400 * 86400 + i * HOUR for i in range(3)]
     values = {name: [0.0, 0.0, 0.0] for name in weather.UNITS} | hourly
@@ -114,6 +123,8 @@ def test_a_brief_outage_is_retried(monkeypatch):
         ([httpx.ReadTimeout("slow")], "timeout"),
         ([httpx.Response(429, headers={"Retry-After": "42"})], "busy"),
         ([httpx.Response(400, json={"error": True})], "weather_refused"),
+        ([httpx.Response(200, text="<html>")], "bad_answer"),
+        ([httpx.Response(200, json=[])], "bad_answer"),
     ],
 )
 def test_failures_are_named(monkeypatch, responses, code):

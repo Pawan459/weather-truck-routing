@@ -47,7 +47,6 @@ export interface Checkpoint {
 }
 
 export interface RestStop {
-  position: LonLat;
   minutes: number;
   begins: LocalTime;
 }

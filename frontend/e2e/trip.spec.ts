@@ -27,8 +27,6 @@ test("plan a trip, read a checkpoint and move through the forecast", async ({ pa
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (message) => {
-    // Chromium says this about any plain-HTTP address other than localhost.
-    if (message.text().startsWith("The Cross-Origin-Opener-Policy header has been ignored")) return;
     if (message.type() === "error") problems.push(message.text());
   });
 

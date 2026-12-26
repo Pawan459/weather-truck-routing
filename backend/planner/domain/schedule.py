@@ -1,6 +1,7 @@
 """When the truck is where: checkpoints, driver rest and arrival times."""
 
 from dataclasses import dataclass
+from math import ceil
 
 from planner.domain.geometry import Path, Point
 
@@ -57,19 +58,14 @@ def driving_done(elapsed_seconds: float, stops: list[Stop]) -> float:
     return elapsed_seconds - rested
 
 
-def place_checkpoints(path: Path, interval_miles: float, stops: list[Stop]) -> list[Checkpoint]:
+def place_checkpoints(path: Path, interval_miles: int, stops: list[Stop]) -> list[Checkpoint]:
     """A checkpoint at the origin, every `interval_miles` after it, and at the destination.
 
     Each one covers the road halfway to its neighbours, so the covered miles always add up
     to the length of the route.
     """
     total = path.total_miles
-    marks = []
-    mile = 0.0
-    while mile < total:
-        marks.append(mile)
-        mile += interval_miles
-    marks.append(total)
+    marks = [*range(0, ceil(total), interval_miles), total]
 
     checkpoints = []
     for i, mile in enumerate(marks):

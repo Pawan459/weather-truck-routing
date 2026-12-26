@@ -19,7 +19,7 @@ export function RouteCard({ route, recommended, selected, onSelect }: Props) {
         {/* The button's area covers the whole card; its name stays short for screen readers. */}
         <button type="button" aria-pressed={selected} onClick={() => onSelect(route.id)}>
           <span className="letter">{route.id}</span>
-          <span className="card-name">{route.name}</span>
+          <span>{route.name}</span>
         </button>
         {recommended && <span className="tag">Recommended</span>}
       </h3>

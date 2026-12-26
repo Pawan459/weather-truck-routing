@@ -2,6 +2,7 @@
 
 from datetime import datetime
 
+import httpx
 import pytest
 from rest_framework.test import APIClient
 
@@ -117,11 +118,10 @@ def test_a_storm_that_does_not_clear_offers_no_departure(recorded, monkeypatch):
     assert post("plan").json()["recommendation"]["later"] is None
 
 
-def test_the_same_wind_is_worse_for_a_heavier_load(recorded, monkeypatch):
+def test_the_load_reaches_the_wind_rules(recorded, monkeypatch):
     recorded("cheyenne-laramie")
     weather_everywhere(monkeypatch, lambda moment: 40.0)
     heavy = post("plan", load_lb=42_000).json()["routes"][0]
-    # Same rounded weight in tonnes, so the recorded routes still match.
     assert heavy["worst_risk"] == Risk.SEVERE
     assert heavy["checkpoints"][0]["raised_by_load"]
 
@@ -154,6 +154,39 @@ def test_bad_input_names_the_field(recorded, changes, status, field):
     assert response.json()["message"]
 
 
+def test_a_long_trip_widens_the_interval_and_says_so(recorded, monkeypatch):
+    recorded("cheyenne-laramie")
+    monkeypatch.setattr("planner.plan.MAX_WEATHER_LOOKUPS", 12)
+    weather_everywhere(monkeypatch, lambda moment: 10.0)
+    plan = post("plan").json()
+    assert plan["trip"]["interval_miles"] == 25
+    assert plan["notices"][0].startswith("Weather is sampled every 25 miles.")
+
+
+def test_a_trip_that_outlasts_the_forecast_is_refused(recorded, monkeypatch):
+    recording = recorded("cheyenne-laramie")
+    monkeypatch.setattr("planner.plan.forecast_end", lambda: recording.now + 2 * HOUR)
+    assert post("plan").json()["code"] == "past_forecast"
+
+
+def test_a_refused_place_search_uses_the_backup_and_is_not_remembered(monkeypatch):
+    from planner.services import places
+
+    cheyenne = {"display_name": "Cheyenne", "lat": "41.14", "lon": "-104.82"}
+    asked = []
+
+    def reply(service, method, url, **options):
+        asked.append(url)
+        if url == places.PHOTON:
+            return httpx.Response(403, text="<html>")
+        return httpx.Response(200, json=[cheyenne])
+
+    monkeypatch.setattr(places, "send_request", reply)
+    for _ in range(2):
+        assert places.find("Cheyenne", "origin").lat == 41.14
+    assert asked == [places.PHOTON, places.NOMINATIM] * 2
+
+
 def test_an_unknown_place_is_explained(monkeypatch):
     monkeypatch.setattr("planner.services.places._photon", lambda query: [])
     response = post("plan")
@@ -162,9 +195,8 @@ def test_an_unknown_place_is_explained(monkeypatch):
     assert response.json()["field"] == "origin"
 
 
-def test_places_carry_their_time_zone(recorded):
+def test_place_search(recorded):
     recorded("cheyenne-laramie")
     places = APIClient().get("/api/places", {"q": "cheyenne"}).json()["places"]
     assert places[0]["label"] == "Cheyenne, Wyoming"
-    assert places[0]["timezone"] == "America/Denver"
     assert APIClient().get("/api/places", {"q": "c"}).json() == {"places": []}

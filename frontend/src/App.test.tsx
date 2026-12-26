@@ -96,6 +96,13 @@ test("the heatmap is asked for the exact departure the plan used", async () => {
   expect(await screen.findByRole("slider", { name: "Forecast hour" })).toBeEnabled();
 });
 
+test("the wind limits name the load rules that the shading includes", async () => {
+  answers.plan = [{ status: 200, body: openPlan }];
+  const user = await submitTrip();
+  await user.click(await screen.findByRole("radio", { name: "Wind" }));
+  expect(screen.getByText(/With 42,000.lb, 45 mph and up is No Travel/)).toBeVisible();
+});
+
 test("never recommends a closed route, and offers the next open departure", async () => {
   answers.plan = [
     { status: 200, body: closedPlan },

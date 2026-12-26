@@ -6,7 +6,7 @@ import zoneinfo
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-FRONTEND_DIST = Path(os.environ.get("FRONTEND_DIST", BASE_DIR.parent / "frontend" / "dist"))
+FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
 
 DEBUG = os.environ.get("DEBUG", "0") == "1"
 # Nothing here is signed or stored, so a fresh key at every start is safe.
@@ -30,12 +30,10 @@ MIDDLEWARE = [
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
 DATABASES = {}
-USE_TZ = True
 TIME_ZONE = "UTC"
 # Use the pinned tzdata package, not the host's copy: 2026 brought new rules for Alberta,
 # British Columbia and the Northwest Territories that older systems do not have.
 zoneinfo.reset_tzpath(to=[])
-SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # The built React app is served from the site root by WhiteNoise.
 WHITENOISE_ROOT = FRONTEND_DIST if FRONTEND_DIST.is_dir() else None
@@ -70,8 +68,6 @@ REST_FRAMEWORK = {
 
 # The free services ask callers to say who they are.
 CLIENT_ID = os.environ.get("CLIENT_ID", "weather-truck-routing-demo")
-UPSTREAM_USER_AGENT = os.environ.get("UPSTREAM_USER_AGENT", f"{CLIENT_ID}/1.0")
 # Point these at a paid Open-Meteo plan if the free allowance is not enough.
 OPEN_METEO_URL = os.environ.get("OPEN_METEO_URL", "https://api.open-meteo.com/v1/forecast")
 OPEN_METEO_KEY = os.environ.get("OPEN_METEO_KEY", "")
-UPSTREAM_TIMEOUT_SECONDS = float(os.environ.get("UPSTREAM_TIMEOUT_SECONDS", "20"))

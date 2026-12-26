@@ -19,11 +19,11 @@ from django.core.cache import cache
 
 from planner.domain.geometry import Point
 from planner.domain.risk import Weather
+from planner.domain.schedule import HOUR
 from planner.errors import UpstreamError
-from planner.services.http import request_json
+from planner.services.http import reading, send_request
 
 SERVICE = "The weather service"
-HOUR = 3600
 FORECAST_DAYS = 16
 PLACES_PER_CALL = 100
 CACHE_SECONDS = 30 * 60
@@ -82,10 +82,11 @@ def get_forecasts(points: Iterable[Point], start: float, end: float) -> dict[Poi
     found = {place: cached[key] for place, key in keys.items() if key in cached}
     missing = [place for place in places if place not in found]
     for i in range(0, len(missing), PLACES_PER_CALL):
-        batch = missing[i : i + PLACES_PER_CALL]
-        fresh = dict(zip(batch, _fetch(batch, first, last), strict=True))
-        cache.set_many({keys[place]: forecast for place, forecast in fresh.items()}, CACHE_SECONDS)
+        fresh = _fetch(missing[i : i + PLACES_PER_CALL], first, last)
         found |= fresh
+        # A gap may be filled at the next try, so only whole forecasts are kept.
+        whole = {keys[p]: f for p, f in fresh.items() if None not in (*f.wind, *f.rain, *f.snow)}
+        cache.set_many(whole, CACHE_SECONDS)
     return found
 
 
@@ -95,7 +96,8 @@ def forecast_end() -> int:
     return today + FORECAST_DAYS * DAY - HOUR
 
 
-def _fetch(places: list[Point], first: int, last: int) -> list[Forecast]:
+@reading(SERVICE)
+def _fetch(places: list[Point], first: int, last: int) -> dict[Point, Forecast]:
     params = {
         "latitude": ",".join(str(lat) for lat, _ in places),
         "longitude": ",".join(str(lon) for _, lon in places),
@@ -109,13 +111,14 @@ def _fetch(places: list[Point], first: int, last: int) -> list[Forecast]:
     }
     if settings.OPEN_METEO_KEY:
         params["apikey"] = settings.OPEN_METEO_KEY
-    response = request_json(SERVICE, "GET", settings.OPEN_METEO_URL, params=params)
+    response = send_request(SERVICE, "GET", settings.OPEN_METEO_URL, params=params)
     if response.status_code != 200:
         raise UpstreamError(
             "weather_refused", f"{SERVICE} could not answer for this trip. Try again."
         )
     answer = response.json()
-    return [_read(place) for place in (answer if isinstance(answer, list) else [answer])]
+    answers = answer if isinstance(answer, list) else [answer]
+    return dict(zip(places, map(_read, answers), strict=True))
 
 
 def _read(place: dict) -> Forecast:

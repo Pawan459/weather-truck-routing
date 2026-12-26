@@ -49,7 +49,7 @@ def test_an_exact_moment_is_kept():
 
 @pytest.mark.parametrize(
     ("text", "code"),
-    [("2026-12-22T04:40", "departure_past"), ("2027-01-02T04:00", "departure_too_far")],
+    [("2026-12-22T04:40", "departure_past"), ("2027-01-02T06:00", "departure_too_far")],
 )
 def test_departures_outside_the_forecast_are_refused(text, code):
     now = utc(2026, 12, 22, 12)  # 05:00 in Denver
@@ -57,6 +57,12 @@ def test_departures_outside_the_forecast_are_refused(text, code):
         parse_departure(text, DENVER, now)
     assert error.value.code == code
     assert error.value.field == "departure"
+
+
+def test_a_later_departure_we_suggest_ourselves_is_accepted():
+    # Ten days ahead is the limit for a new trip; a suggestion can be up to a day later.
+    now = utc(2026, 12, 22, 12)
+    assert parse_departure("2027-01-02T04:00", DENVER, now) == utc(2027, 1, 2, 11)
 
 
 def test_a_departure_a_few_minutes_ago_is_fine():

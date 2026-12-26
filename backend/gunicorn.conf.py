@@ -8,3 +8,5 @@ threads = 8
 # A long trip can wait on several one-a-second routing calls.
 timeout = 120
 accesslog = "-"
+# Nobody manages this server from outside, so it needs no control socket (nor its thread).
+control_socket_disable = True

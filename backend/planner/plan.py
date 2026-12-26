@@ -7,7 +7,7 @@ from time import time
 from zoneinfo import ZoneInfo
 
 from planner.domain.corridor import Corridor, build_corridor
-from planner.domain.geometry import Path, miles_between
+from planner.domain.geometry import Path, Point, miles_between
 from planner.domain.recommend import Recommendation, RouteScore, recommend, score
 from planner.domain.risk import Assessment, Severity, Weather, assess, severity
 from planner.domain.schedule import (
@@ -26,7 +26,7 @@ from planner.services.weather import Forecast, forecast_end, get_forecasts, plac
 
 ROUTE_IDS = "ABC"
 INTERVALS = (10, 25, 50)
-MAX_WEATHER_LOOKUPS = 380  # with the heatmap's 200, one plan stays under 600 a minute
+MAX_WEATHER_LOOKUPS = 350  # with the heatmap's 250 at most, one trip fits in 600 a minute
 MAX_DAYS_AHEAD = 10  # leaves room for a long trip inside the 16 day forecast
 PAST_GRACE_SECONDS = 10 * 60
 MIN_TRIP_MILES = 1
@@ -57,7 +57,6 @@ class PlannedRoute:
     name: str
     path: Path
     stops: list[Stop]
-    travel_seconds: float
     checkpoints: list[ScoredCheckpoint]
     score: RouteScore
 
@@ -105,7 +104,8 @@ def parse_departure(text: str | None, origin: Place, now: float | None = None) -
             f"That time has passed. It is {clock:%a %b %-d, %-I:%M %p} at the origin.",
             "departure",
         )
-    if departure > now + MAX_DAYS_AHEAD * 24 * HOUR:
+    # A later departure that we suggest ourselves must pass too.
+    if departure > now + (MAX_DAYS_AHEAD * 24 + LATER_HOURS) * HOUR:
         raise PlanError(
             "departure_too_far",
             f"Hourly forecasts only support departures in the next {MAX_DAYS_AHEAD} days.",
@@ -139,7 +139,6 @@ def make_plan(trip: Trip) -> Plan:
             name=name,
             path=path,
             stops=rests,
-            travel_seconds=marks[-1].checkpoint.elapsed_seconds,
             checkpoints=marks,
             score=_score_route(i, marks),
         )
@@ -170,8 +169,9 @@ def make_heatmap(trip: Trip) -> Heatmap:
     return Heatmap(corridor, start, frames)
 
 
-def hourly_positions(route: PlannedRoute, departure: float, start: float) -> list[tuple]:
+def hourly_positions(route: PlannedRoute, departure: float) -> list[tuple]:
     """Where the truck is at each heatmap hour, so the map can show it under the weather."""
+    start = departure // HOUR * HOUR
     positions = []
     for hour in range(HEATMAP_HOURS + 1):
         since_departure = max(start + hour * HOUR - departure, 0)
@@ -179,7 +179,7 @@ def hourly_positions(route: PlannedRoute, departure: float, start: float) -> lis
     return positions
 
 
-def stop_details(route: PlannedRoute, departure: float) -> list[tuple[Stop, tuple, float]]:
+def stop_details(route: PlannedRoute, departure: float) -> list[tuple[Stop, Point, float]]:
     """Each rest stop with its position and the time it begins."""
     return [
         (

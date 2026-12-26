@@ -39,6 +39,12 @@ limit is only for the minute. If it keeps failing, deploy to another Render regi
 
 ## Expected speed
 
-Measured locally, limited to Render's free size, 0.1 CPU and 512 MB, not on Render
-itself. Denver to Salt Lake City took 7.4 seconds the first time and 0.7 seconds from the cache.
-New York to Los Angeles took 23.5 seconds the first time. The app then held 213 MB of memory.
+Measured on 26 December 2026 on a Mac with an M5 Pro, not on Render, whose free plan is slower.
+
+| Trip | First plan | Same trip again | Heatmap |
+| --- | --- | --- | --- |
+| Dallas to Little Rock | 6.1 s | 0.2 s | 0.9 s |
+| Los Angeles to New York | 22.3 s | not measured | 5.3 s |
+
+Most of the first plan is waiting: the free routing servers allow one request a second. After these
+trips the app held about 100 MB of memory.

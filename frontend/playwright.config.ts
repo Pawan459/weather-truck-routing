@@ -10,7 +10,7 @@ export default defineConfig({
   expect: { timeout: 30_000 },
   use: {
     baseURL: process.env.BASE_URL ?? "http://127.0.0.1:8000",
-    // Containers have no graphics card, so WebGL is drawn in software.
+    // Without a graphics card, WebGL is drawn in software.
     launchOptions: { args: ["--enable-unsafe-swiftshader"] },
   },
   projects: [

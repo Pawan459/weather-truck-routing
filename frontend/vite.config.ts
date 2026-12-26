@@ -12,6 +12,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    isolate: false, // one jsdom for all files; each test cleans up after itself
     include: ["src/**/*.test.{ts,tsx}"],
     setupFiles: "src/testSetup.ts",
   },

@@ -44,9 +44,10 @@ The trip is kept in the page address, so a reload plans it again and a link to i
 1. **Three routes.** Valhalla's truck profile gets the truck's weight and a 65 mph top speed. It
    offers up to three routes, but some are near copies. If fewer than three mostly use different
    roads, the app finds highways to either side of the fastest route, sorts them by rough driving
-   time, and asks for a route through each until it has three. Every route must share at most half
-   its miles with the others, or at most 80% when the area has nothing better, take at most twice
-   the fastest time, and not double back. If only one or two roads exist, the app says so.
+   time, and asks for a route through each until it has three. No route may share more than half
+   its miles with another, or 80% when the area has nothing better. A route the app adds must also
+   take at most twice the fastest time and not double back. If only one or two roads exist, or a
+   service was down, the app says so.
 2. **Arrival times.** Each stretch of road keeps the routing service's own speed. A solo driver
    gets the US rest rules: 30 minutes after 8 hours of driving, and 10 hours after 11.
 3. **Weather.** There is a checkpoint every 10, 25 or 50 miles. Each one uses the forecast for the
@@ -57,7 +58,7 @@ The trip is kept in the page address, so a reload plans it again and a link to i
    order.
 
 The heatmap is a grid of forecasts along all three routes. The browser loads all 49 hours once, as
-one stack of small images on the graphics card. Moving the slider changes one number, so nothing
+one stack of small images per layer on the graphics card. Moving the slider changes one number, so nothing
 is fetched or parsed while dragging. See `frontend/src/map/heatLayer.ts`.
 
 ## Edge cases and what we chose
@@ -71,8 +72,9 @@ is fetched or parsed while dragging. See `frontend/src/map/heatLayer.ts`.
 | Wind or gusts | Sustained wind is scored. Gusts are shown but not scored. |
 | How many miles a checkpoint stands for | The road halfway to its neighbours, so the miles add up. |
 | Average risk | Weighted by miles, from Low = 0 to No Travel = 4. |
-| Nearly equal routes | Values are rounded to what the page shows before they are compared. |
+| Nearly equal routes | Values are rounded to 0.1 mile, 0.01 risk and 1 minute before they are compared. |
 | A route with any No Travel stretch | Ranked behind every open route. |
+| An outside service fails | Truck routes fall back to car routes, with a notice. What was found during an outage is kept for 5 minutes, not a day. |
 | Every route has No Travel | Nothing is recommended. The page offers the first open departure in the next 24 hours, if there is one. |
 
 "Strictly in order" has a cost: a route with slightly lower average risk wins even if it is much
@@ -93,14 +95,14 @@ slower. The page states the extra time, so a dispatcher can disagree.
 
 ```sh
 cd backend && uv run pytest && uv run ruff check .
-cd frontend && npm test && npm run lint
+cd ../frontend && npm test && npm run lint
 ```
 
 The backend tests run offline. `tests/recordings` holds real answers from the services for one
 trip, so the whole flow is tested without the network.
 
 The browser tests use the same recording. They cover the main trip on a desktop and a phone size,
-check accessibility with axe in both themes, and check that dragging the slider sends no requests.
+check accessibility with axe in both themes, and check that moving the slider sends no requests.
 
 ```sh
 cd frontend && npm run build && npx playwright install chromium
@@ -116,11 +118,11 @@ All are optional environment variables.
 | --- | --- |
 | `ALLOWED_HOSTS` | Host names to answer, separated by commas. Render's is added for you. |
 | `SECRET_KEY` | Random at each start if missing. The app stores and signs nothing. |
+| `PORT` | `8000` by default. |
 | `DEBUG` | `1` for development. |
 | `API_RATE_LIMIT` | Requests per visitor, `120/min` by default. |
-| `CLIENT_ID`, `UPSTREAM_USER_AGENT` | How the app names itself to the services below. |
+| `CLIENT_ID` | How the app names itself to the services below. |
 | `OPEN_METEO_URL`, `OPEN_METEO_KEY` | For a paid Open-Meteo plan. |
-| `UPSTREAM_TIMEOUT_SECONDS` | `20` by default. |
 
 ## Services and credit
 

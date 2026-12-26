@@ -1,6 +1,6 @@
-import { type RefObject, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Condition, Heatmap, Layer, Rules } from "../api";
-import { dayClock, fullTime } from "../format";
+import { dayClock, fullTime, pounds } from "../format";
 import type { TripMap } from "../map/tripMap";
 import { RISK_NAMES, RISKS } from "../risk";
 import type { Load } from "../usePlanner";
@@ -17,7 +17,8 @@ const PLAY_MS = 350;
 interface Props {
   heatmap: Load<Heatmap>;
   rules: Rules;
-  map: RefObject<TripMap | null>;
+  loadLb: number;
+  map: TripMap | null;
   onRetry(): void;
 }
 
@@ -27,7 +28,7 @@ interface Props {
  * The hour lives here, not in the page, so moving the slider re-renders this bar alone and
  * tells the map directly.
  */
-export function Forecast({ heatmap, rules, map, onRetry }: Props) {
+export function Forecast({ heatmap, rules, loadLb, map, onRetry }: Props) {
   const [hour, setHour] = useState(0);
   const [layer, setLayer] = useState<Layer>("overall");
   const [playing, setPlaying] = useState(false);
@@ -36,8 +37,8 @@ export function Forecast({ heatmap, rules, map, onRetry }: Props) {
 
   const running = playing && hour < last;
 
-  useEffect(() => map.current?.setHour(hour), [map, hour]);
-  useEffect(() => map.current?.setLayer(layer), [map, layer]);
+  useEffect(() => map?.setHour(hour, running ? PLAY_MS : undefined), [map, hour, running]);
+  useEffect(() => map?.setLayer(layer), [map, layer]);
 
   useEffect(() => {
     if (!running) return;
@@ -115,6 +116,7 @@ export function Forecast({ heatmap, rules, map, onRetry }: Props) {
       <Legend layer={layer} rules={rules} />
       <p className="hint">
         Shading shows the hour above. Road colour shows the weather when the truck gets there.
+        {layer === "wind" && loadLb > 30_000 && ` ${loadNote(loadLb)}`}
       </p>
     </div>
   );
@@ -157,6 +159,11 @@ function Legend({ layer, rules }: { layer: Layer; rules: Rules }) {
     </ul>
   );
 }
+
+/** The load rules are part of the shading, so the plain wind limits alone would mislead. */
+const loadNote = (loadLb: number) =>
+  `With ${pounds(loadLb)}, 45 mph and up is No Travel` +
+  (loadLb > 40_000 ? " and 35 mph and up is Severe." : ".");
 
 function limits(rules: Rules, condition: Condition, risk: number): string {
   const { unit, edges } = rules[condition];

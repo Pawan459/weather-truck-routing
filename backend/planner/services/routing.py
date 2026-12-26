@@ -9,14 +9,20 @@ times are not comparable.
 import re
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from django.core.cache import cache
 
-from planner.domain.alternatives import doubles_back, is_distinct, passes_near, via_points
+from planner.domain.alternatives import (
+    doubles_back,
+    forget_layouts,
+    is_distinct,
+    passes_near,
+    via_points,
+)
 from planner.domain.geometry import Path, Point, miles_between
 from planner.errors import NoRoadError, UpstreamError
-from planner.services.http import request_json
+from planner.services.http import reading, send_request
 from planner.services.polyline import decode
 
 VALHALLA = "https://valhalla1.openstreetmap.de"
@@ -28,12 +34,14 @@ VALHALLA_MAX_MILES = 900  # its limit is 1,500 km (932 miles) in a straight line
 MOSTLY_DIFFERENT = 0.5  # we look for routes that share at most half their miles...
 PARTLY_DIFFERENT = 0.8  # ...and accept this much only when there are not three of those
 MAX_SLOWDOWN = 2.0  # and take at most twice as long as the fastest
+SHORT_TRIP_MILES = 5
 MAX_DETOUR_CALLS = 6  # each costs about a second at the servers' allowed pace
 
 EMPTY_TRUCK_LB = 33_000  # typical tractor and empty trailer
 LB_PER_TONNE = 2204.62
 TRUCK_TOP_SPEED_KPH = 105  # 65 mph, a common fleet limit
 CACHE_SECONDS = 24 * 3600
+UNSETTLED_SECONDS = 5 * 60  # long enough for the heatmap that follows the plan
 
 
 @dataclass(frozen=True)
@@ -41,6 +49,7 @@ class RouteSet:
     paths: list[Path]  # fastest first
     truck_profile: bool  # False when only car routing could answer
     detours: int  # how many came from an added waypoint
+    settled: bool = True  # False when a service failed on the way
 
 
 def find_routes(origin: Point, destination: Point, load_lb: float) -> RouteSet:
@@ -48,17 +57,21 @@ def find_routes(origin: Point, destination: Point, load_lb: float) -> RouteSet:
     key = f"routes:{origin}:{destination}:{gross_tonnes}".replace(" ", "")
     if (found := cache.get(key)) is None:
         found = _find_routes(origin, destination, gross_tonnes)
-        cache.set(key, found, CACHE_SECONDS)
+        cache.set(key, found, CACHE_SECONDS if found.settled else UNSETTLED_SECONDS)
     return found
 
 
 def _find_routes(origin: Point, destination: Point, gross_tonnes: int) -> RouteSet:
+    settled = True
     if miles_between(origin, destination) <= VALHALLA_MAX_MILES:
         try:
             return _three_routes(Valhalla(gross_tonnes), origin, destination)
-        except UpstreamError, NoRoadError:
+        except UpstreamError:
+            settled = False
+        except NoRoadError:
             pass  # the second service may still know a way; it also confirms when none exists
-    return _three_routes(Osrm(), origin, destination)
+    found = _three_routes(Osrm(), origin, destination)
+    return replace(found, settled=settled and found.settled)
 
 
 def _three_routes(engine: Valhalla | Osrm, origin: Point, destination: Point) -> RouteSet:
@@ -67,7 +80,10 @@ def _three_routes(engine: Valhalla | Osrm, origin: Point, destination: Point) ->
     We look for three routes that mostly use different roads. If the area does not have them,
     we settle for routes that at least have a fifth of their miles to themselves.
     """
-    offered = engine.alternatives(origin, destination)
+    offered = [path for path in engine.alternatives(origin, destination) if path.total_miles]
+    if not offered:
+        raise _no_road()
+    settled = True
     fastest = min(offered, key=lambda path: path.driving_seconds)
     options = list(offered)
     chosen = _choose(options, [], MOSTLY_DIFFERENT)
@@ -82,18 +98,25 @@ def _three_routes(engine: Valhalla | Osrm, origin: Point, destination: Point) ->
             calls += 1
             try:
                 path = engine.through(origin, via, destination)
-            except NoRoadError, UpstreamError:
-                continue  # an extra option is not worth failing the whole plan
+            except NoRoadError:
+                continue
+            except UpstreamError:
+                settled = False
+                break  # it is down or busy: asking again only adds waiting
             seen.append(path)
             too_slow = path.driving_seconds > MAX_SLOWDOWN * fastest.driving_seconds
             if not too_slow and not doubles_back(path):
                 options.append(path)
                 chosen = _choose(options, [], MOSTLY_DIFFERENT)
         chosen = _choose(options, chosen, PARTLY_DIFFERENT)
+    if fastest.total_miles < SHORT_TRIP_MILES:
+        chosen = _choose(offered, chosen, 1)  # too short for the overlap measure
+
+    forget_layouts()
 
     chosen.sort(key=lambda path: path.driving_seconds)
     detours = sum(path not in offered for path in chosen)
-    return RouteSet(chosen, engine.truck_profile, detours)
+    return RouteSet(chosen, engine.truck_profile, detours, settled)
 
 
 def _choose(options: list[Path], chosen: list[Path], max_shared: float) -> list[Path]:
@@ -119,6 +142,7 @@ class Valhalla:
             [_location(origin), {**_location(via), "type": "through"}, _location(destination)]
         )[0]
 
+    @reading("The routing service")
     def _route(self, locations: list[dict], alternates: int = 0) -> list[Path]:
         body = {
             "locations": locations,
@@ -127,7 +151,7 @@ class Valhalla:
             "alternates": alternates,
             "units": "miles",
         }
-        response = request_json(
+        response = send_request(
             "The routing service", "POST", f"{VALHALLA}/route", MIN_GAP, json=body
         )
         answer = response.json()
@@ -158,9 +182,10 @@ class Osrm:
     def through(self, origin: Point, via: Point, destination: Point) -> Path:
         return self._route([origin, via, destination], {"continue_straight": "true"})[0]
 
+    @reading("The routing service")
     def _route(self, points: list[Point], options: dict) -> list[Path]:
         coordinates = ";".join(f"{lon:.5f},{lat:.5f}" for lat, lon in points)
-        response = request_json(
+        response = send_request(
             "The routing service",
             "GET",
             f"{OSRM}/route/v1/driving/{coordinates}",
@@ -288,12 +313,12 @@ def _on_highways(points: list[Point]) -> list[Point]:
     places = [{**_location(p), "search_filter": {"min_road_class": "primary"}} for p in points]
     body = {"locations": places, "costing": "truck", "verbose": False}
     try:
-        response = request_json(
+        response = send_request(
             "The routing service", "POST", f"{VALHALLA}/locate", MIN_GAP, json=body
         )
         found = [place["edges"][0] for place in response.json() if place.get("edges")]
         return [(edge["correlated_lat"], edge["correlated_lon"]) for edge in found]
-    except UpstreamError, LookupError, TypeError, AttributeError:
+    except UpstreamError, LookupError, TypeError, ValueError, AttributeError:
         return points
 
 
@@ -305,13 +330,13 @@ def _quickest_first(origin: Point, points: list[Point], destination: Point) -> l
     """
     stops = ";".join(f"{lon:.5f},{lat:.5f}" for lat, lon in [origin, *points, destination])
     try:
-        response = request_json(
+        response = send_request(
             "The routing service", "GET", f"{OSRM}/table/v1/driving/{stops}", MIN_GAP
         )
         times = response.json()["durations"]
         through = {point: times[0][i] + times[i][-1] for i, point in enumerate(points, 1)}
         limit = MAX_SLOWDOWN * times[0][-1]
-    except UpstreamError, LookupError, TypeError:
+    except UpstreamError, LookupError, TypeError, ValueError:
         return points
     return sorted((point for point in through if through[point] <= limit), key=through.get)
 

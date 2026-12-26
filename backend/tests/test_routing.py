@@ -51,6 +51,14 @@ class FakeEngine:
         return self.detours.pop(0)
 
 
+class Failing:
+    def __init__(self, problem):
+        self.problem = problem
+
+    def alternatives(self, origin, destination):
+        raise self.problem
+
+
 @pytest.fixture(autouse=True)
 def every_waypoint_is_on_a_highway(monkeypatch):
     monkeypatch.setattr(routing, "_waypoints", lambda *trip: via_points(trip[1]))
@@ -103,7 +111,7 @@ def test_waypoints_are_tried_quickest_first(monkeypatch):
     table = [[0, 90, 50, 100, 80], *([0, 0, 0, 0, onward] for onward in (60, 40, 100, 0))]
 
     def reply(body):
-        monkeypatch.setattr(routing, "request_json", lambda *a, **k: httpx.Response(200, json=body))
+        monkeypatch.setattr(routing, "send_request", lambda *a, **k: httpx.Response(200, json=body))
         return routing._quickest_first(ORIGIN, [slow, quick, far], DESTINATION)
 
     assert reply({"durations": table}) == [quick, slow]
@@ -133,14 +141,59 @@ def test_via_points_sit_either_side_of_the_middle():
     assert miles_between(first, (40.0, -104.0)) == pytest.approx(10.6, abs=0.5)
 
 
+def test_a_failing_service_is_not_asked_for_more_detours():
+    engine = FakeEngine([DIRECT])
+    engine.through = lambda *trip: (_ for _ in ()).throw(UpstreamError("busy", "wait"))
+    found = three_routes(engine)
+    assert found.paths == [DIRECT]
+    assert not found.settled
+
+
+def test_streets_too_close_to_measure_still_count_on_a_short_trip():
+    near = [line(ORIGIN, (40.0 + i / 200, -104.98), (40.0, -104.96), hours=0.1) for i in range(3)]
+    assert len(three_routes(FakeEngine(near)).paths) == 3
+
+
+def test_a_route_of_no_length_is_no_route():
+    with pytest.raises(NoRoadError):
+        three_routes(FakeEngine([Path([ORIGIN, ORIGIN], [0.0, 0.0], [0.0, 0.0])]))
+
+
+@pytest.mark.parametrize("engine", [routing.Valhalla(34), routing.Osrm()])
+def test_an_unreadable_answer_is_the_services_failure(monkeypatch, engine):
+    page = httpx.Response(200, text="<html>Down for maintenance</html>")
+    monkeypatch.setattr(routing, "send_request", lambda *a, **k: page)
+    with pytest.raises(UpstreamError) as error:
+        engine.alternatives(ORIGIN, DESTINATION)
+    assert error.value.code == "bad_answer"
+
+
+def test_osrm_routes_are_read_in_miles_and_seconds(monkeypatch):
+    # The polyline runs (38.5, -120.2), (40.7, -120.95), (43.252, -126.453), in tenths.
+    step = {"geometry": "_p~iF~ps|U_ulLnnqC_mqNvxq`@", "distance": 160_934.4, "duration": 7200}
+    body = {"routes": [{"legs": [{"steps": [step | {"ref": "I 80; US 30", "name": "Freeway"}]}]}]}
+    monkeypatch.setattr(routing, "send_request", lambda *a, **k: httpx.Response(200, json=body))
+    [path] = routing.Osrm().alternatives(ORIGIN, DESTINATION)
+    assert path.total_miles == pytest.approx(100)
+    assert path.driving_seconds == pytest.approx(7200)
+    assert path.road_at(50) == "I-80"
+
+
+def test_routes_found_during_an_outage_are_kept_only_briefly(monkeypatch):
+    kept = []
+    monkeypatch.setattr(routing.cache, "set", lambda key, found, seconds: kept.append(seconds))
+    monkeypatch.setattr(routing, "Osrm", lambda: FakeEngine([DIRECT, NORTH, SOUTH]))
+    for problem in (UpstreamError("x", "down"), NoRoadError("x", "none")):
+        monkeypatch.setattr(routing, "Valhalla", lambda tonnes, p=problem: Failing(p))
+        find_routes(ORIGIN, DESTINATION, 40_000)
+    assert kept == [routing.UNSETTLED_SECONDS, routing.CACHE_SECONDS]
+
+
 @pytest.mark.parametrize("problem", [UpstreamError("x", "down"), NoRoadError("x", "none")])
 def test_the_second_service_takes_over(monkeypatch, problem):
-    def fail(*args):
-        raise problem
-
     engine = FakeEngine([DIRECT, NORTH, SOUTH])
     engine.truck_profile = False
-    monkeypatch.setattr(routing.Valhalla, "alternatives", fail)
+    monkeypatch.setattr(routing, "Valhalla", lambda tonnes: Failing(problem))
     monkeypatch.setattr(routing, "Osrm", lambda: engine)
     assert not find_routes(ORIGIN, DESTINATION, 40_000).truck_profile
 

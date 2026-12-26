@@ -61,7 +61,7 @@ export function PlaceInput({ label, value, error, placeholder, onChange }: Props
   }
 
   return (
-    <div className="field place">
+    <div className="field">
       <label htmlFor={id}>{label}</label>
       <input
         id={id}

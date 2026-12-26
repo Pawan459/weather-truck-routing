@@ -26,8 +26,10 @@ export function usePlanner() {
   const running = useRef<AbortController | null>(null);
   const lastTrip = useRef<TripRequest | null>(null);
 
-  const loadHeatmap = useCallback(async (trip: TripRequest, signal: AbortSignal) => {
-    await load((s) => fetchHeatmap(trip, s), signal, setHeatmap);
+  const loadHeatmap = useCallback(async () => {
+    const trip = lastTrip.current;
+    const signal = running.current?.signal;
+    if (trip && signal) await load(() => fetchHeatmap(trip, signal), signal, setHeatmap);
   }, []);
 
   const submit = useCallback(
@@ -35,7 +37,7 @@ export function usePlanner() {
       running.current?.abort();
       const { signal } = (running.current = new AbortController());
       setHeatmap({ status: "idle" });
-      const found = await load((s) => fetchPlan(trip, s), signal, setPlan);
+      const found = await load(() => fetchPlan(trip, signal), signal, setPlan);
       if (!found) return;
       // Reuse the places and the exact moment the server settled on, so both views agree.
       lastTrip.current = {
@@ -44,32 +46,26 @@ export function usePlanner() {
         destination: found.trip.destination,
         departure: new Date(found.trip.departure.at * 1000).toISOString(),
       };
-      await loadHeatmap(lastTrip.current, signal);
+      await loadHeatmap();
     },
     [loadHeatmap],
   );
 
-  const retryHeatmap = useCallback(() => {
-    if (lastTrip.current && running.current) {
-      void loadHeatmap(lastTrip.current, running.current.signal);
-    }
-  }, [loadHeatmap]);
-
   useEffect(() => () => running.current?.abort(), []);
 
-  return { plan, heatmap, submit, retryHeatmap };
+  return { plan, heatmap, submit, loadHeatmap };
 }
 
 /** Run one request, keeping `set` informed. Waits and tries again when a free service is busy. */
 async function load<T>(
-  request: (signal: AbortSignal) => Promise<T>,
+  request: () => Promise<T>,
   signal: AbortSignal,
   set: (state: Load<T>) => void,
 ): Promise<T | null> {
   set({ status: "loading" });
   for (let attempt = 1; ; attempt++) {
     try {
-      const data = await request(signal);
+      const data = await request();
       if (signal.aborted) return null;
       set({ status: "ready", data });
       return data;

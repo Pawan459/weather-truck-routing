@@ -8,10 +8,9 @@ from planner.domain.risk import Risk
 
 @dataclass(frozen=True)
 class RouteScore:
-    """What the recommendation looks at, rounded to the precision the user sees.
+    """What the recommendation looks at: 0.1 mile, 0.01 of average risk and whole minutes.
 
-    Rounding first means a hidden 0.01 mile can never decide between two routes that look
-    equal on screen.
+    Rounding first means a hidden 0.01 mile can never decide between two routes.
     """
 
     name: str
@@ -124,6 +123,6 @@ def _tied(what: str, miles: float) -> str:
 
 def _duration(minutes: int) -> str:
     hours, rest = divmod(minutes, 60)
-    return " ".join(
-        part for part in (f"{hours} h" * bool(hours), f"{rest} min" * bool(rest)) if part
-    )
+    if not hours:
+        return f"{rest} min"
+    return f"{hours} h {rest} min" if rest else f"{hours} h"

@@ -2,6 +2,7 @@
 
 import threading
 import time
+from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 import httpx
@@ -10,15 +11,26 @@ from django.conf import settings
 from planner.errors import UpstreamError
 
 _client = httpx.Client(
-    timeout=httpx.Timeout(settings.UPSTREAM_TIMEOUT_SECONDS, connect=5),
-    headers={"User-Agent": settings.UPSTREAM_USER_AGENT, "X-Client-Id": settings.CLIENT_ID},
+    timeout=httpx.Timeout(20, connect=5),
+    headers={"User-Agent": f"{settings.CLIENT_ID}/1.0", "X-Client-Id": settings.CLIENT_ID},
 )
 RETRY_PAUSES = (0.7, 2.0)
 _locks: dict[str, threading.Lock] = {}
 _last_call: dict[str, float] = {}
 
 
-def request_json(
+@contextmanager
+def reading(service: str):
+    """An answer of the wrong shape is the service's failure, not ours."""
+    try:
+        yield
+    except (ValueError, LookupError, TypeError, AttributeError) as error:
+        raise UpstreamError(
+            "bad_answer", f"{service} sent an answer we cannot read. Try again."
+        ) from error
+
+
+def send_request(
     service: str, method: str, url: str, min_gap: float = 0, **kwargs
 ) -> httpx.Response:
     """Send a request, waiting so calls to one host start at least `min_gap` seconds apart.

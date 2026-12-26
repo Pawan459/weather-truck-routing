@@ -1,10 +1,10 @@
 /**
  * The weather heatmap, drawn by the graphics card.
  *
- * All 49 hours are uploaded once, as a stack of small images (one per hour, one pixel per
- * weather node). Moving the slider changes a single number, `hour`; the card blends the two
- * nearest images and colours the result. Nothing is fetched, parsed or uploaded while
- * dragging, which is why it stays smooth.
+ * All 49 hours are uploaded once, as a stack of small images for each layer (one image per
+ * hour, one pixel per weather node). Moving the slider changes a single number, `hour`; the
+ * card blends the two nearest images and colours the result. Nothing is fetched, parsed or
+ * uploaded while dragging, which is why it stays smooth.
  */
 import type { CustomLayerInterface, CustomRenderMethodInput } from "maplibre-gl";
 import type { Heatmap, Layer, LonLat } from "../api";
@@ -92,6 +92,10 @@ export class HeatLayer implements CustomLayerInterface {
   }
 
   onAdd(_map: unknown, gl: WebGL2RenderingContext) {
+    // A theme change adds this layer again without removing it. Everything uploaded still holds.
+    if (this.program && gl.isProgram(this.program)) return;
+    this.severity.clear();
+    this.mask = null;
     this.program = link(gl);
     this.vertices = gl.createVertexArray();
     this.needsUpload = true;

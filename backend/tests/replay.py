@@ -48,6 +48,8 @@ def offline_client() -> httpx.Client:
 
 
 def install(name: str, set_attribute) -> Recording:
+    import planner.services.routing
+
     recording = Recording.load(name)
 
     def answer(request: httpx.Request) -> httpx.Response:
@@ -56,17 +58,16 @@ def install(name: str, set_attribute) -> Recording:
         return httpx.Response(found["status"], json=found["body"])
 
     _install(httpx.Client(transport=httpx.MockTransport(answer)), recording.now, set_attribute)
+    set_attribute(planner.services.routing, "MIN_GAP", 0)
     return recording
 
 
 def _install(client: httpx.Client, now: float, set_attribute) -> None:
     import planner.plan
     import planner.services.http
-    import planner.services.routing
     import planner.services.weather
 
     set_attribute(planner.services.http, "_client", client)
-    set_attribute(planner.services.routing, "MIN_GAP", 0)
     set_attribute(planner.plan, "time", lambda: now)
     set_attribute(planner.services.weather, "time", lambda: now)
 
@@ -91,9 +92,6 @@ def _record(name: str) -> None:
 
     client = httpx.Client(transport=httpx.MockTransport(keep), headers=real.headers)
     _install(client, recording.now, setattr)
-    import planner.services.routing
-
-    planner.services.routing.MIN_GAP = 1.05  # recording talks to the real servers
     api = APIClient(HTTP_HOST="localhost")
     for path in ("/api/plan", "/api/heatmap"):
         response = api.post(path, TRIPS[name], format="json")
@@ -107,7 +105,7 @@ def _serve(name: str) -> None:
     from django.core.management import call_command
 
     install(name, setattr)
-    call_command("runserver", "0.0.0.0:8000", "--noreload")
+    call_command("runserver", "8000", "--noreload")
 
 
 if __name__ == "__main__":

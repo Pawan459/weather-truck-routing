@@ -11,7 +11,7 @@ from tzfpy import get_tz
 
 from planner.domain.geometry import Point
 from planner.errors import PlanError, UpstreamError
-from planner.services.http import request_json
+from planner.services.http import reading, send_request
 
 PHOTON = "https://photon.komoot.io/api/"
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
@@ -61,11 +61,12 @@ def find(text: str, field: str) -> Place:
     return matches[0]
 
 
+@reading("The place search")
 def _photon(query: str) -> list[Place]:
     params = {"q": query, "limit": LIMIT * 2, "lang": "en", "bbox": NORTH_AMERICA}
-    response = request_json("The place search", "GET", PHOTON, params=params)
+    response = send_request("The place search", "GET", PHOTON, params=params)
     if response.status_code != 200:
-        return []
+        raise UpstreamError("places_refused", "The place search is not available right now.")
     places: dict[str, Place] = {}
     for feature in response.json()["features"]:
         details = feature["properties"]
@@ -89,9 +90,10 @@ def _label(details: dict) -> str:
     return ", ".join(dict.fromkeys(filter(None, parts)))
 
 
+@reading("The place search")
 def _nominatim(query: str) -> list[Place]:
     params = {"q": query, "format": "jsonv2", "countrycodes": "us,ca,mx", "limit": 1}
-    response = request_json("The place search", "GET", NOMINATIM, min_gap=1.05, params=params)
+    response = send_request("The place search", "GET", NOMINATIM, min_gap=1.05, params=params)
     if response.status_code != 200:
         return []
     return [

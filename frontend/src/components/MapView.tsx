@@ -1,57 +1,57 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Heatmap, Plan } from "../api";
 import { type MapEvents, type Theme, TripMap } from "../map/tripMap";
 import { CheckpointPopup } from "./CheckpointPopup";
 
 interface Props {
-  ref: RefObject<TripMap | null>;
+  map: TripMap | null;
+  onMap(map: TripMap | null): void;
   theme: Theme;
   plan: Plan | null;
   heatmap: Heatmap | null;
   routeId: string | null;
   checkpoint: number | null;
-  onRoute: MapEvents["onRoute"];
-  onCheckpoint: MapEvents["onCheckpoint"];
+  onSelect: MapEvents["onSelect"];
   onPopupClosed: MapEvents["onPopupClosed"];
 }
 
 /** Keeps the MapLibre map in step with React state. The map itself never re-renders. */
-export default function MapView({ ref, theme, plan, heatmap, routeId, checkpoint, ...events }: Props) {
+export default function MapView(props: Props) {
+  const { map, onMap, theme, plan, heatmap, routeId, checkpoint, onSelect, onPopupClosed } = props;
   const container = useRef<HTMLDivElement>(null);
   const [popup] = useState(() => document.createElement("div"));
   const [supported] = useState(hasWebGL2);
-  const latest = useRef({ theme, events });
+  const latest = useRef({ theme, onSelect, onPopupClosed });
   useEffect(() => {
-    latest.current = { theme, events };
+    latest.current = { theme, onSelect, onPopupClosed };
   });
 
   // The map is created once. It calls back through `latest`, so it never holds an old handler.
   useEffect(() => {
     if (!supported) return;
-    const map = new TripMap(container.current!, latest.current.theme, {
-      onRoute: (id) => latest.current.events.onRoute(id),
-      onCheckpoint: (id, index) => latest.current.events.onCheckpoint(id, index),
-      onPopupClosed: () => latest.current.events.onPopupClosed(),
+    const created = new TripMap(container.current!, latest.current.theme, {
+      onSelect: (id, index) => latest.current.onSelect(id, index),
+      onPopupClosed: () => latest.current.onPopupClosed(),
     });
-    ref.current = map;
+    onMap(created);
     return () => {
-      map.destroy();
-      ref.current = null;
+      created.destroy();
+      onMap(null);
     };
-  }, [ref, supported]);
+  }, [onMap, supported]);
 
-  useEffect(() => ref.current?.setTheme(theme), [ref, theme]);
-  useEffect(() => ref.current?.showPlan(plan), [ref, plan]);
-  useEffect(() => ref.current?.showHeatmap(heatmap), [ref, heatmap]);
-  useEffect(() => ref.current?.selectRoute(routeId), [ref, routeId]);
+  useEffect(() => map?.setTheme(theme), [map, theme]);
+  useEffect(() => map?.showPlan(plan), [map, plan]);
+  useEffect(() => map?.showHeatmap(heatmap), [map, heatmap]);
+  useEffect(() => map?.selectRoute(routeId), [map, routeId]);
 
   const route = plan?.routes.find((candidate) => candidate.id === routeId);
   const shown = checkpoint === null ? undefined : route?.checkpoints[checkpoint];
   useEffect(() => {
-    if (shown) ref.current?.openPopup(shown.position, popup);
-    else ref.current?.closePopup();
-  }, [ref, shown, popup]);
+    if (shown) map?.openPopup(shown.position, popup);
+    else map?.closePopup();
+  }, [map, shown, popup]);
 
   return (
     <div className="map">

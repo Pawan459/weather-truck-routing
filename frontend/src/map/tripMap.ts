@@ -24,24 +24,32 @@ const STYLES: Record<Theme, string> = {
   dark: "https://tiles.openfreemap.org/styles/dark",
 };
 const NOTHING = { type: "FeatureCollection", features: [] } as FeatureCollection;
-const EASE = 0.28; // share of the remaining distance covered each frame
+const TOUCH = 7; // pixels around a click that still count, about the size of a checkpoint
+const DRAG_MS = 120; // how long the map takes to reach the hour under the slider
 
 export interface MapEvents {
-  onRoute(id: string): void;
-  onCheckpoint(routeId: string, index: number): void;
+  onSelect(routeId: string, checkpoint?: number): void;
   onPopupClosed(): void;
 }
 
 export class TripMap {
   private readonly map: MapLibre;
   private readonly heat = new HeatLayer();
-  private readonly popup = new Popup({ maxWidth: "300px", offset: 12, focusAfterOpen: false });
+  private readonly popup = new Popup({
+    maxWidth: "300px",
+    offset: 12,
+    focusAfterOpen: false,
+    closeOnClick: false,
+  });
   private readonly truck: Marker;
   private markers: Marker[] = [];
+  private labels = new Map<string, HTMLElement>();
   private plan: Plan | null = null;
   private heatmap: Heatmap | null = null;
   private selectedId: string | null = null;
   private targetHour = 0;
+  private arriveAt = 0;
+  private lastFrame = 0;
   private frame = 0;
   private closingPopup = false;
 
@@ -74,13 +82,18 @@ export class TripMap {
     });
     // A theme change loads a whole new style, so our layers are added again each time.
     this.map.on("style.load", () => this.addLayers());
-    this.map.on("click", "checkpoints", (event) => {
-      const { route, index } = event.features![0]!.properties;
-      this.events.onCheckpoint(route, index);
-    });
-    this.map.on("click", "routes", (event) => {
-      if (this.map.queryRenderedFeatures(event.point, { layers: ["checkpoints"] }).length) return;
-      this.events.onRoute(event.features![0]!.properties.route);
+    this.map.on("webglcontextrestored", () => this.loadStyle());
+    // One handler decides what a click means: a checkpoint, else a route, else close the popup.
+    this.map.on("click", ({ point: { x, y } }) => {
+      if (!this.map.getLayer("routes")) return;
+      const near = (layer: string) =>
+        this.map.queryRenderedFeatures(
+          [[x - TOUCH, y - TOUCH], [x + TOUCH, y + TOUCH]],
+          { layers: [layer] },
+        )[0]?.properties;
+      const target = near("checkpoint-dots") ?? near("routes");
+      if (target) this.events.onSelect(target.route, target.index);
+      else this.popup.remove();
     });
     for (const layer of ["checkpoints", "routes"]) {
       this.map.on("mouseenter", layer, () => this.setCursor("pointer"));
@@ -99,11 +112,12 @@ export class TripMap {
   setTheme(theme: Theme) {
     if (theme === this.theme) return;
     this.theme = theme;
-    this.map.setStyle(STYLES[theme], { diff: false });
+    this.loadStyle();
   }
 
   showPlan(plan: Plan | null) {
     this.plan = plan;
+    this.placeMarkers();
     this.refresh();
     if (!plan) return;
     const bounds = new LngLatBounds();
@@ -129,6 +143,7 @@ export class TripMap {
   selectRoute(id: string | null) {
     if (id === this.selectedId) return;
     this.selectedId = id;
+    for (const [route, label] of this.labels) label.ariaPressed = String(route === id);
     this.refresh();
   }
 
@@ -137,11 +152,15 @@ export class TripMap {
     this.map.triggerRepaint();
   }
 
-  /** Glide to an hour. While dragging, the target moves and the glide follows it. */
-  setHour(hour: number) {
+  /** Glide to an hour in `ms`. While dragging, the target moves and the glide follows it. */
+  setHour(hour: number, ms = DRAG_MS) {
     this.targetHour = hour;
-    if (prefersStill()) this.drawHour(hour);
-    else if (!this.frame) this.frame = requestAnimationFrame(this.glide);
+    if (prefersStill()) return this.drawHour(hour);
+    const now = performance.now();
+    this.arriveAt = now + ms;
+    if (this.frame) return;
+    this.lastFrame = now;
+    this.frame = requestAnimationFrame(this.glide);
   }
 
   openPopup(position: LonLat, content: HTMLElement) {
@@ -156,12 +175,19 @@ export class TripMap {
     this.closingPopup = false;
   }
 
-  private readonly glide = () => {
-    const left = this.targetHour - this.heat.hour;
-    const arrived = Math.abs(left) < 0.01;
-    this.drawHour(arrived ? this.targetHour : this.heat.hour + left * EASE);
+  /** Each frame covers its share of the time left, so the speed is even on any screen. */
+  private readonly glide = (now: number) => {
+    const share = Math.max((now - this.lastFrame) / (this.arriveAt - this.lastFrame), 0);
+    const arrived = share >= 1;
+    const { hour } = this.heat;
+    this.lastFrame = now;
+    this.drawHour(arrived ? this.targetHour : hour + (this.targetHour - hour) * share);
     this.frame = arrived ? 0 : requestAnimationFrame(this.glide);
   };
+
+  private loadStyle() {
+    this.map.setStyle(STYLES[this.theme], { diff: false });
+  }
 
   private drawHour(hour: number) {
     this.heat.hour = hour;
@@ -175,7 +201,9 @@ export class TripMap {
     const before = Math.floor(hour);
     const [a, b] = [track[before]!, track[Math.min(before + 1, track.length - 1)]!];
     const t = hour - before;
-    this.truck.setLngLat([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]).addTo(this.map);
+    this.truck.setLngLat([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    // `addTo` rebuilds the marker, so it must not run on every frame.
+    if (!this.truck.getElement().isConnected) this.truck.addTo(this.map);
   }
 
   private selected(): Route | undefined {
@@ -232,6 +260,16 @@ export class TripMap {
       },
       labels,
     );
+    // Crowded icons hide each other. A dot keeps every checkpoint in sight until you zoom in.
+    map.addLayer(
+      {
+        id: "checkpoint-dots",
+        type: "circle",
+        source: "checkpoints",
+        paint: { "circle-radius": 1.75, "circle-color": dark ? "#10161d" : "#ffffff" },
+      },
+      labels,
+    );
     map.addLayer({
       id: "checkpoints",
       type: "symbol",
@@ -247,7 +285,7 @@ export class TripMap {
     this.refresh();
   }
 
-  /** Send the current plan and selection to the map's sources and markers. */
+  /** Send the current plan and selection to the map's sources. */
   private refresh() {
     const lines = this.map.getSource<GeoJSONSource>("routes");
     const points = this.map.getSource<GeoJSONSource>("checkpoints");
@@ -282,13 +320,14 @@ export class TripMap {
         })),
       ),
     });
-    this.placeMarkers(routes);
     this.drawHour(this.heat.hour);
   }
 
-  private placeMarkers(routes: Route[]) {
+  private placeMarkers() {
     for (const marker of this.markers) marker.remove();
     this.markers = [];
+    this.labels.clear();
+    const routes = this.plan?.routes ?? [];
     const first = routes[0];
     if (!first) return;
     const add = (element: HTMLElement, at: LonLat, anchor: "center" | "bottom" = "center") =>
@@ -311,8 +350,9 @@ export class TripMap {
       label.append(...routeLabel(route));
       label.addEventListener("click", (event) => {
         event.stopPropagation();
-        this.events.onRoute(route.id);
+        this.events.onSelect(route.id);
       });
+      this.labels.set(route.id, label);
       add(label, labelSpot(route, routes.filter((other) => other !== route)));
     }
   }

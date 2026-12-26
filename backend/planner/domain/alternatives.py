@@ -25,6 +25,12 @@ def _cells_around(path: Path) -> set[int]:
     return {cell + step for cell in set(_cells(path)) for step in around}
 
 
+def forget_layouts() -> None:
+    """Free the laid-out routes once a search ends. A long one takes several megabytes."""
+    _cells.cache_clear()
+    _cells_around.cache_clear()
+
+
 def shared_fraction(candidate: Path, other: Path) -> float:
     """Share of the candidate's miles that run along the other route."""
     cells, near_other = _cells(candidate), _cells_around(other)

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import type { Theme } from "../map/tripMap";
 
 /** Starts from the system theme (set in index.html) and remembers a choice made here. */
@@ -6,7 +6,7 @@ export function useTheme(): [Theme, () => void] {
   const [theme, setTheme] = useState(
     () => (document.documentElement.dataset.theme as Theme | undefined) ?? "light",
   );
-  const toggle = useCallback(() => {
+  const toggle = () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
     try {
@@ -15,7 +15,7 @@ export function useTheme(): [Theme, () => void] {
       // Private windows can refuse storage. The choice then lasts for this visit.
     }
     setTheme(next);
-  }, []);
+  };
   return [theme, toggle];
 }
 
