@@ -86,6 +86,15 @@ def wind_risk(wind_mph: float, load_lb: float) -> Risk:
     return band
 
 
+def wind_edges(load_lb: float) -> list[float]:
+    """Where each band above Low starts with this load. A band the load rules skip has no width."""
+    return [
+        next(edge for edge in WIND.edges if wind_risk(edge, load_lb) >= band)
+        for band in Risk
+        if band > Risk.LOW
+    ]
+
+
 def assess(weather: Weather, load_lb: float) -> Assessment:
     wind = wind_risk(weather.wind_mph, load_lb)
     return Assessment(

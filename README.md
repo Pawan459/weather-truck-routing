@@ -120,7 +120,7 @@ All are optional environment variables.
 | `SECRET_KEY` | Random at each start if missing. The app stores and signs nothing. |
 | `PORT` | `8000` by default. |
 | `DEBUG` | `1` for development. |
-| `API_RATE_LIMIT` | Requests per visitor, `120/min` by default. |
+| `API_RATE_LIMIT` | Requests per visitor, `120/min` by default. Trips also have a fixed limit of 30 a minute. |
 | `CLIENT_ID` | How the app names itself to the services below. |
 | `OPEN_METEO_URL`, `OPEN_METEO_KEY` | For a paid Open-Meteo plan. |
 

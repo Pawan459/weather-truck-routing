@@ -41,8 +41,13 @@ export default function MapView(props: Props) {
 
   const shown = checkpoint === null ? undefined : route?.checkpoints[checkpoint];
   useEffect(() => {
-    if (shown) map?.openPopup(shown.position, popup);
-    else map?.closePopup();
+    if (!shown) return map?.closePopup();
+    map?.openPopup(shown.position, popup);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") map?.closePopup();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, [map, shown, popup]);
 
   if (!supported) {

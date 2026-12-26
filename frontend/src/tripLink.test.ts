@@ -25,6 +25,10 @@ test("a link with only two places gets the form's defaults, and one without them
     interval_miles: 25,
     solo_driver: true,
   });
+  expect(fromLink("?from=Denver&to=Boise&load=abc&every=7")).toMatchObject({
+    load_lb: 42000,
+    interval_miles: 25,
+  });
   expect(fromLink("")).toBeNull();
   expect(fromLink("?from=Denver")).toBeNull();
 });

@@ -39,7 +39,7 @@ test("plan a trip, read a checkpoint and move through the forecast", async ({ pa
   await expect(popup).toContainText("mile 20");
   await expect(popup).toContainText(/Arrives \w+, \w+ \d+, \d+:\d\d [AP]M MST/);
   await expect(popup).toContainText("Wind");
-  await popup.getByRole("button", { name: "Close popup" }).click();
+  await page.keyboard.press("Escape");
   await expect(popup).toHaveCount(0);
 
   // Moving the slider must redraw the map without asking the server for anything.
@@ -51,7 +51,7 @@ test("plan a trip, read a checkpoint and move through the forecast", async ({ pa
   const slider = page.getByRole("slider");
   await slider.focus();
   for (let i = 0; i < 24; i++) await slider.press("ArrowRight");
-  await expect(slider).toHaveAttribute("aria-valuetext", /24 hours after departure/);
+  await expect(slider).toHaveAttribute("aria-valuetext", /hour 24 of 48/);
   await expect.poll(async () => (await map.screenshot()).equals(before)).toBe(false);
   expect(requests).toEqual([]);
   expect(problems).toEqual([]);

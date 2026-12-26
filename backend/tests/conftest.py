@@ -12,12 +12,12 @@ def recording(monkeypatch):
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch):
     """No test may reach the network or see another test's cache."""
-    from django.core.cache import cache
+    from django.core.cache import caches
 
     from planner.services import http
 
-    cache.clear()
+    for name in caches:
+        caches[name].clear()
     monkeypatch.setattr(http, "RETRY_PAUSES", (0, 0))
     monkeypatch.setattr(http, "_client", replay.offline_client())
     yield
-    cache.clear()

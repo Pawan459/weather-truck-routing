@@ -1,13 +1,18 @@
 """The whole flow over HTTP, on recorded answers from the real services."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from threading import BoundedSemaphore
+from time import sleep
 
 import httpx
 import pytest
+from rest_framework.settings import api_settings
 from rest_framework.test import APIClient
 
 from planner.domain.risk import Risk, Weather, assess
-from planner.services import weather
+from planner.errors import PlanError
+from planner.services import routing, weather
 from planner.services.weather import HOUR, Forecast
 from tests.replay import TRIPS
 
@@ -188,3 +193,53 @@ def test_place_search(recording):
     places = APIClient().get("/api/places", {"q": "cheyenne"}).json()["places"]
     assert places[0]["label"] == "Cheyenne, Wyoming"
     assert APIClient().get("/api/places", {"q": "c"}).json() == {"places": []}
+
+
+def test_a_forged_address_does_not_escape_the_visitor_limit(monkeypatch):
+    monkeypatch.setattr(api_settings, "NUM_PROXIES", 3)  # as on Render
+    chain = "{}, 203.0.113.7, 172.70.0.1, 10.0.0.1"
+    codes = [
+        APIClient().post("/api/plan", headers={"X-Forwarded-For": chain.format(i)}).status_code
+        for i in range(31)
+    ]
+    assert codes == [400] * 30 + [429]
+
+
+def test_slow_trips_leave_threads_for_everything_else(monkeypatch):
+    monkeypatch.setattr("planner.api._open_slots", BoundedSemaphore(1))
+    during = []
+
+    def slow_plan(trip):
+        during.extend([post("plan"), APIClient().get("/api/health")])
+        raise PlanError("x", "Stop here.")
+
+    monkeypatch.setattr("planner.api._read_trip", lambda request: None)
+    monkeypatch.setattr("planner.api.make_plan", slow_plan)
+    assert post("plan").status_code == 422
+    refused, health = during
+    assert (refused.status_code, refused.json()["retry_after"]) == (429, 10)
+    assert health.status_code == 200
+
+
+def test_the_same_trip_asked_twice_at_once_is_worked_out_once(recording, monkeypatch):
+    calls = []
+
+    def slow_routes(*trip):
+        calls.append(trip)
+        sleep(0.2)
+        return find_routes(*trip)
+
+    find_routes = routing._find_routes
+    monkeypatch.setattr(routing, "_find_routes", slow_routes)
+    with ThreadPoolExecutor() as pool:
+        answers = list(pool.map(post, ["plan", "plan"]))
+    assert [answer.status_code for answer in answers] == [200, 200]
+    assert len(calls) == 1
+
+
+def test_every_answer_carries_the_security_headers():
+    headers = APIClient().get("/api/health").headers
+    assert "default-src 'self'" in headers["Content-Security-Policy"]
+    assert "unsafe" not in headers["Content-Security-Policy"]
+    assert headers["X-Frame-Options"] == "DENY"
+    assert headers["X-Content-Type-Options"] == "nosniff"

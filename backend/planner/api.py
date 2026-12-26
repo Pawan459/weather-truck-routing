@@ -2,15 +2,18 @@
 
 from dataclasses import asdict
 from datetime import datetime
+from threading import BoundedSemaphore, Lock
+from weakref import WeakValueDictionary
 from zoneinfo import ZoneInfo
 
 from rest_framework import serializers
+from rest_framework.exceptions import Throttled
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView, exception_handler
 
 from planner.domain.geometry import simplify
-from planner.domain.risk import RAIN, SNOW, WIND, Risk, Scale
+from planner.domain.risk import RAIN, SNOW, WIND, Risk, wind_edges
 from planner.domain.schedule import Stop, elapsed
 from planner.errors import PlanError
 from planner.plan import (
@@ -28,6 +31,11 @@ from planner.plan import (
 )
 from planner.services import places
 from planner.services.places import Place, timezone_at
+
+# Trips wait on slow services. At most 5 of the server's 16 threads do that at once, so the page,
+# the place search and the health check have threads left.
+_open_slots = BoundedSemaphore(5)
+_same_trip: WeakValueDictionary[bytes, Lock] = WeakValueDictionary()
 
 LINE_TOLERANCE_MILES = 0.03  # 50 metres, invisible at the zooms a trip is viewed at
 
@@ -79,18 +87,33 @@ class PlacesView(APIView):
         return Response({"places": [_place_json(place) for place in matches]})
 
 
-class PlanView(APIView):
+class TripView(APIView):
+    throttle_scope = "trip"
+
     def post(self, request: Request) -> Response:
-        return Response(plan_json(make_plan(_read_trip(request))))
+        if not _open_slots.acquire(blocking=False):
+            raise Throttled(10, "Many trips are being planned right now.")
+        try:
+            # The same trip asked twice at once is worked out once; the second finds it cached.
+            with _same_trip.setdefault(request.body, Lock()):
+                return Response(self.answer(_read_trip(request)))
+        finally:
+            _open_slots.release()
 
 
-class HeatmapView(APIView):
-    def post(self, request: Request) -> Response:
-        trip = _read_trip(request)
-        return Response(heatmap_json(make_heatmap(trip), trip.origin.timezone))
+class PlanView(TripView):
+    def answer(self, trip: Trip) -> dict:
+        return plan_json(make_plan(trip))
+
+
+class HeatmapView(TripView):
+    def answer(self, trip: Trip) -> dict:
+        return heatmap_json(make_heatmap(trip), trip.origin.timezone)
 
 
 class HealthView(APIView):
+    throttle_classes = ()  # Render restarts the app when this fails
+
     def get(self, request: Request) -> Response:
         return Response({"status": "ok"})
 
@@ -115,7 +138,7 @@ def on_error(error: Exception, context: dict) -> Response | None:
         field, message = _first_problem(error.detail)
         response.data = _error_json("invalid", message, field)
     elif response is not None:
-        response.data = _error_json("error", str(error))
+        response.data = _error_json("error", str(error), retry_after=getattr(error, "wait", None))
     return response
 
 
@@ -148,7 +171,11 @@ def plan_json(plan: Plan) -> dict:
             "interval_miles": plan.interval_miles,
             "solo_driver": trip.solo_driver,
         },
-        "rules": {"wind": _scale_json(WIND), "rain": _scale_json(RAIN), "snow": _scale_json(SNOW)},
+        "rules": {
+            "wind": {"unit": WIND.unit, "edges": wind_edges(trip.load_lb)},
+            "rain": {"unit": RAIN.unit, "edges": RAIN.edges},
+            "snow": {"unit": SNOW.unit, "edges": SNOW.edges},
+        },
         "routes": [
             _route_json(route, i, best_first.index(i) + 1, trip)
             for i, route in enumerate(plan.routes)
@@ -175,9 +202,10 @@ def _notices(plan: Plan) -> list[str]:
             "free weather service allows."
         )
     if not plan.route_set.truck_profile:
+        cause = "cannot cover this trip" if plan.route_set.settled else "did not answer"
         notices.append(
-            "These routes come from general road routing, because truck routing could not "
-            "cover this trip. Check bridge heights and weight limits."
+            f"These routes come from general road routing, because truck routing {cause}. "
+            "Check bridge heights and weight limits."
         )
     count = len(plan.routes)
     if not plan.route_set.settled:
@@ -191,10 +219,9 @@ def _notices(plan: Plan) -> list[str]:
         )
         notices.append(f"{found} for this trip within a reasonable drive time.")
     elif plan.route_set.detours:
-        extra = plan.route_set.detours
         notices.append(
-            f"The routing service offered {count - extra} of these routes. We found "
-            f"{'the other' if extra == 1 else 'the others'} by steering through a road to one side."
+            f"The routing service offered {count - plan.route_set.detours} of these routes. "
+            "We added the rest, so you have three to compare."
         )
     return notices
 
@@ -263,10 +290,6 @@ def _route_id(index: int | None) -> str | None:
 
 def _place_json(place: Place) -> dict:
     return {"label": place.label, "lat": place.lat, "lon": place.lon}
-
-
-def _scale_json(scale: Scale) -> dict:
-    return {"unit": scale.unit, "edges": scale.edges}
 
 
 def _local_time(moment: float, timezone: str) -> dict:

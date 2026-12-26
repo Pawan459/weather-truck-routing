@@ -149,9 +149,15 @@ def test_streets_too_close_to_measure_still_count_on_a_short_trip():
     assert three_routes(FakeEngine(near)).paths == near
 
 
-def test_a_route_of_no_length_is_no_route():
+def test_no_offered_route_means_no_road():
     with pytest.raises(NoRoadError):
-        three_routes(FakeEngine([Path([ORIGIN, ORIGIN], [0.0, 0.0], [0.0, 0.0])]))
+        three_routes(FakeEngine([]))
+
+
+@pytest.mark.parametrize("stretches", [[], [Stretch([ORIGIN, ORIGIN], 0, 0, "")]])
+def test_a_route_without_any_road_is_unreadable(stretches):
+    with pytest.raises(ValueError):
+        build_path(stretches)
 
 
 @pytest.mark.parametrize("engine", [routing.Valhalla(34), routing.Osrm()])

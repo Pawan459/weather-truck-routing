@@ -4,7 +4,7 @@ services:
     name: weather-truck-routing
     runtime: python
     plan: free
-    buildCommand: pip install uv && ./build.sh
+    buildCommand: pip install uv==0.14.0 && ./build.sh
     startCommand: cd backend && .venv/bin/gunicorn config.wsgi
     healthCheckPath: /api/health
     envVars:

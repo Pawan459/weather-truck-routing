@@ -1,6 +1,6 @@
 import type { Risk, Route } from "../api";
 import { dayClock, duration, miles } from "../format";
-import { RISK_NAMES, RISKS } from "../risk";
+import { CONDITIONS, RISK_NAMES, RISKS } from "../risk";
 import { RiskIcon } from "./RiskIcon";
 
 interface Props {
@@ -36,6 +36,7 @@ export function RouteCard({ route, recommended, selected, onSelect }: Props) {
           <li key={risk}>
             <RiskIcon risk={risk} size={14} />
             {miles(route.miles_by_risk[risk])} {RISK_NAMES[risk]}
+            {risk > 0 && ` (${causes(route, risk)})`}
           </li>
         ))}
       </ul>
@@ -47,6 +48,14 @@ export function RouteCard({ route, recommended, selected, onSelect }: Props) {
     </article>
   );
 }
+
+/** What puts miles at this level, such as "rain" or "wind, snow". */
+const causes = (route: Route, risk: Risk) =>
+  CONDITIONS.map(([condition]) => condition)
+    .filter((condition) =>
+      route.checkpoints.some((mark) => mark.risk === risk && mark[condition].risk === risk),
+    )
+    .join(", ");
 
 /** The trip from start to end. Taller and warmer means riskier, so it reads without colour. */
 function RiskStrip({ route }: { route: Route }) {

@@ -65,7 +65,7 @@ def find(text: str, field: str) -> Place:
 @reading(SERVICE)
 def _photon(query: str) -> list[Place]:
     params = {"q": query, "limit": LIMIT * 2, "lang": "en", "bbox": NORTH_AMERICA}
-    response = send_request(SERVICE, "GET", PHOTON, params=params)
+    response = send_request(SERVICE, "GET", PHOTON, params=params, timeout=5)
     places: dict[str, Place] = {}
     for feature in response.json()["features"]:
         details = feature["properties"]

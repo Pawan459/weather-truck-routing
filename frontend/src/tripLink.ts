@@ -15,19 +15,20 @@ export function toLink(trip: TripRequest): string {
   return `?${query}`;
 }
 
-/** The trip an address describes, or null. The server checks the values, as it does for the form. */
+/** The trip an address describes, or null. Missing or broken numbers get the form's defaults. */
 export function fromLink(search: string): TripRequest | null {
   const query = new URLSearchParams(search);
   const from = query.get("from");
   const to = query.get("to");
   if (!from || !to) return null;
   const leave = query.get("leave");
+  const load = query.get("load") ?? "";
   return {
     origin: place(from, query.get("from_at")),
     destination: place(to, query.get("to_at")),
     departure: !leave || leave === "now" ? null : leave,
-    load_lb: Number(query.get("load") ?? 42000),
-    interval_miles: Number(query.get("every") ?? 25),
+    load_lb: /^\d+$/.test(load) ? Number(load) : 42000,
+    interval_miles: [10, 25, 50].find((miles) => String(miles) === query.get("every")) ?? 25,
     solo_driver: query.get("driver") !== "team",
   };
 }

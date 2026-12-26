@@ -64,15 +64,19 @@ def recommend(scores: list[RouteScore]) -> Recommendation:
             reason += f" It takes {extra} longer."
         else:
             reason += f" {fastest.name} would be {extra} faster, but {_drawback(best, fastest)}."
+    elif runner_up and best.average_risk != runner_up.average_risk:
+        reason += " No other route is faster."
     return Recommendation(ranking[0], ranking, reason)
 
 
 def _reason(best: RouteScore, other: RouteScore | None) -> str:
     """One sentence naming the first preference that separated the top two."""
     if other is None:
-        return f"{best.name} is the only route found, and it is clear of No Travel weather."
+        return (
+            f"{best.name} is the only route found, and no checkpoint on it has No Travel weather."
+        )
     if other.has_no_travel:
-        return f"{best.name} is the only route clear of No Travel weather."
+        return f"{best.name} is the only route without a No Travel checkpoint."
     if best.severe_miles != other.severe_miles:
         return (
             f"{best.name} has the fewest Severe miles: "

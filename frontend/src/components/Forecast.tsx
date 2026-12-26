@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Condition, Heatmap, Layer, Plan, Rules } from "../api";
-import { dayClock, fullTime, pounds } from "../format";
+import { dayClock, fullTime } from "../format";
 import type { TripMap } from "../map/tripMap";
 import { CONDITIONS, RISK_NAMES, RISKS } from "../risk";
 import type { Load } from "../usePlanner";
@@ -30,7 +30,6 @@ export function Forecast({ plan, heatmap, map, onRetry }: Props) {
   const [playing, setPlaying] = useState(false);
   const times = heatmap.status === "ready" ? heatmap.data.times : null;
   const running = playing && hour < LAST_HOUR;
-  const loadLb = plan.trip.load_lb;
 
   useEffect(() => map?.setHour(hour, running ? PLAY_MS : undefined), [map, hour, running]);
   useEffect(() => map?.setLayer(layer), [map, layer]);
@@ -48,7 +47,7 @@ export function Forecast({ plan, heatmap, map, onRetry }: Props) {
           {times ? (
             <>
               <strong>{fullTime(times[hour]!)}</strong>
-              <span>{hour ? `Departure + ${hour} h` : "Hour of departure"}</span>
+              <span>{hour ? `Hour ${hour} of ${LAST_HOUR}` : "Hour of departure"}</span>
             </>
           ) : (
             <Status heatmap={heatmap} onRetry={onRetry} />
@@ -81,7 +80,7 @@ export function Forecast({ plan, heatmap, map, onRetry }: Props) {
             value={hour}
             disabled={!times}
             aria-label="Forecast hour"
-            aria-valuetext={times ? `${fullTime(times[hour]!)}, ${hour} hours after departure` : undefined}
+            aria-valuetext={times ? `${fullTime(times[hour]!)}, hour ${hour} of ${LAST_HOUR}` : undefined}
             onChange={(event) => {
               setPlaying(false);
               setHour(Number(event.target.value));
@@ -97,7 +96,6 @@ export function Forecast({ plan, heatmap, map, onRetry }: Props) {
       <Legend layer={layer} rules={plan.rules} />
       <p className="hint">
         Shading shows the hour above. Road colour shows the weather when the truck gets there.
-        {layer === "wind" && loadLb > 30_000 && ` ${loadNote(loadLb)}`}
       </p>
     </div>
   );
@@ -119,7 +117,7 @@ function Status({ heatmap, onRetry }: Pick<Props, "heatmap" | "onRetry">) {
     <span role="status">
       {wait === undefined
         ? "Loading the 48-hour heatmap"
-        : `The free weather service is at its limit for this minute. Heatmap in ${wait} s.`}
+        : `A service this page needs is busy. Heatmap in ${wait} s.`}
     </span>
   );
 }
@@ -141,14 +139,10 @@ function Legend({ layer, rules }: { layer: Layer; rules: Rules }) {
   );
 }
 
-/** The load rules are part of the shading, so the plain wind limits alone would mislead. */
-const loadNote = (loadLb: number) =>
-  `With ${pounds(loadLb)}, 45 mph and up is No Travel` +
-  (loadLb > 40_000 ? " and 35 mph and up is Severe." : ".");
-
 function limits(rules: Rules, condition: Condition, risk: number): string {
   const { unit, edges } = rules[condition];
   if (risk === 0) return `under ${edges[0]} ${unit}`;
   if (risk === 4) return condition === "wind" ? `${edges[3]} and up` : `over ${edges[3]}`;
-  return `from ${edges[risk - 1]}`;
+  // The load rules raise wind by a level, which leaves one level unused.
+  return edges[risk - 1] === edges[risk] ? "not at this load" : `from ${edges[risk - 1]}`;
 }

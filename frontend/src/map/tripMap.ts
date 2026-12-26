@@ -167,7 +167,9 @@ export class TripMap {
   openPopup(position: LonLat, content: HTMLElement) {
     this.popup.setLngLat(position).setDOMContent(content);
     if (!this.popup.isOpen()) this.popup.addTo(this.map);
-    this.map.easeTo({ center: position, duration: 400 });
+    if (!this.map.getBounds().contains(position)) {
+      this.map.easeTo({ center: position, duration: 400 });
+    }
   }
 
   closePopup() {

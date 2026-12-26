@@ -27,6 +27,14 @@ Not suitable: PythonAnywhere's free accounts can only reach sites on its own all
    Render reads `render.yaml` from this repository, so nothing has to be filled in.
 2. Check that the plan is **Free** and confirm. The build takes a few minutes.
 3. When it is live, open `/api/health`, which answers `{"status":"ok"}`. Then plan a trip.
+4. Check that the visitor limit holds. This sends 31 empty trips, each with a made-up address.
+   The last answer must be 429. If it is 400, Render has changed its proxies: correct
+   `TRUSTED_PROXIES` in `backend/config/settings.py`.
+
+   ```sh
+   for i in $(seq 31); do curl -s -o /dev/null -w '%{http_code}\n' -X POST \
+     -H "X-Forwarded-For: 192.0.2.$i" https://YOUR-APP.onrender.com/api/plan; done | tail -1
+   ```
 
 Optional: set `CLIENT_ID` to the app's address, so the map services know who is calling.
 

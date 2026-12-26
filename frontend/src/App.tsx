@@ -18,6 +18,9 @@ const MapView = lazy(() =>
   })),
 );
 
+// "Edit trip" disappears when it is pressed. Without this, the keyboard's place is lost.
+const focusWhenShown = (button: HTMLElement | null) => button?.focus();
+
 export function App() {
   const { plan, heatmap, submit, loadHeatmap } = usePlanner();
   // index.html picks the first theme before the page is drawn.
@@ -46,11 +49,18 @@ export function App() {
     if (linked) void submit(linked);
   }, [submit]);
 
+  // Back and Forward change only the address. A reload then shows the trip it names.
+  useEffect(() => {
+    const reload = () => window.location.reload();
+    window.addEventListener("popstate", reload);
+    return () => window.removeEventListener("popstate", reload);
+  }, []);
+
   const planTrip = (trip: TripRequest) => {
     setRequest(trip);
     setChosen(null);
     setEditing(false);
-    window.history.replaceState(null, "", toLink(trip));
+    window.history.pushState(null, "", toLink(trip));
     void submit(trip);
   };
   const select = (routeId: string, index: number | null = null) =>
@@ -64,6 +74,19 @@ export function App() {
           <ThemeButton theme={theme} onChange={setTheme} />
         </header>
 
+        {data && editing && (
+          <button
+            type="button"
+            className="secondary"
+            ref={focusWhenShown}
+            onClick={() => {
+              setEditing(false);
+              results.current?.focus();
+            }}
+          >
+            Keep this trip
+          </button>
+        )}
         {data && !editing ? (
           <TripSummary trip={data.trip} onEdit={() => setEditing(true)} />
         ) : (
@@ -145,12 +168,12 @@ function Progress({ waitSeconds }: { waitSeconds?: number }) {
     <div className="progress" role="status">
       <div className="progress-bar" />
       {waitSeconds === undefined ? (
-        <p>Finding three routes, then checking the weather for each checkpoint's arrival time.</p>
-      ) : (
         <p>
-          The free weather service has reached its limit for this minute. Trying again in{" "}
-          {waitSeconds} s.
+          Finding three routes, then checking the weather for each checkpoint's arrival time. A
+          long trip can take half a minute.
         </p>
+      ) : (
+        <p>A service this page needs is busy. Trying again in {waitSeconds} s.</p>
       )}
     </div>
   );

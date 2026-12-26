@@ -16,7 +16,10 @@ export function CheckpointTable({ route, interval, activeIndex, onSelect }: Prop
   return (
     <div className="checkpoints">
       <h3 id="checkpoints-heading">Checkpoints on Route {route.id}</h3>
-      <p className="hint">Every {interval} miles, with the forecast for the hour the truck arrives.</p>
+      <p className="hint">
+        Every {interval} miles, with the forecast for the hour the truck arrives. The road in between
+        is not checked.
+      </p>
       <div className="table-scroll" tabIndex={0} role="region" aria-labelledby="checkpoints-heading">
         <table>
           <thead>

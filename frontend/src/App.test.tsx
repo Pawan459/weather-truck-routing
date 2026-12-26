@@ -63,10 +63,20 @@ test("sends the trip and opens on the recommended route", async () => {
   expect(screen.getByRole("heading", { name: "Checkpoints on Route B" })).toBeVisible();
 
   // Every risk is named in words, not only coloured.
-  expect(within(cards[2]!).getByText(/50 mi Severe/)).toBeVisible();
+  expect(within(cards[2]!).getByText(/50 mi Severe \(wind\)/)).toBeVisible();
 
   await user.click(within(cards[0]!).getByRole("button"));
   expect(screen.getByRole("heading", { name: "Checkpoints on Route A" })).toBeVisible();
+});
+
+test("a trip opened for editing can be kept", async () => {
+  answers.plan = [{ status: 200, body: openPlan }];
+  const user = await submitTrip();
+  await user.click(await screen.findByRole("button", { name: "Edit trip" }));
+  expect(screen.getByRole("button", { name: "Keep this trip" })).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(sent.filter(({ path }) => path === "plan")).toHaveLength(1);
 });
 
 test("a reload plans the same trip again", async () => {
@@ -96,11 +106,19 @@ test("the heatmap is asked for the exact departure the plan used", async () => {
   expect(await screen.findByRole("slider", { name: "Forecast hour" })).toBeEnabled();
 });
 
-test("the wind limits name the load rules that the shading includes", async () => {
-  answers.plan = [{ status: 200, body: openPlan }];
+test("the wind legend skips a level that the load rules raise", async () => {
+  const wind = { unit: "mph", edges: [25, 35, 35, 45] };
+  answers.plan = [{ status: 200, body: { ...openPlan, rules: { ...openPlan.rules, wind } } }];
   const user = await submitTrip();
   await user.click(await screen.findByRole("radio", { name: "Wind" }));
-  expect(screen.getByText(/With 42,000.lb, 45 mph and up is No Travel/)).toBeVisible();
+  const levels = within(screen.getByRole("list", { name: "wind limits" })).getAllByRole("listitem");
+  expect(levels.map((level) => level.textContent)).toEqual([
+    "Lowunder 25 mph",
+    "Moderatefrom 25",
+    "Highnot at this load",
+    "Severefrom 35",
+    "No Travel45 and up",
+  ]);
 });
 
 test("never recommends a closed route, and offers the next open departure", async () => {

@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from itertools import accumulate, pairwise
 from operator import attrgetter
 
-from django.core.cache import cache
+from django.core.cache import caches
 
 from planner.domain.alternatives import (
     doubles_back,
@@ -45,6 +45,7 @@ LB_PER_TONNE = 2204.62
 TRUCK_TOP_SPEED_KPH = 105  # 65 mph, a common fleet limit
 CACHE_SECONDS = 24 * 3600
 UNSETTLED_SECONDS = 5 * 60  # long enough for the heatmap that follows the plan
+cache = caches["routes"]
 FASTEST_FIRST = attrgetter("driving_seconds")
 
 
@@ -84,7 +85,7 @@ def _three_routes(engine: Valhalla | Osrm, origin: Point, destination: Point) ->
     We look for three routes that mostly use different roads. If the area does not have them,
     we settle for routes that at least have a fifth of their miles to themselves.
     """
-    offered = [path for path in engine.routes(origin, destination) if path.total_miles]
+    offered = engine.routes(origin, destination)
     if not offered:
         raise NoRoadError(
             "no_road", "There is no road route between these two places. Check both.", "destination"
@@ -237,6 +238,8 @@ def build_path(stretches: Iterable[Stretch]) -> Path:
             seconds.append(second + stretch.seconds * share)
         mile += stretch.miles
         second += stretch.seconds
+    if not mile:
+        raise ValueError("a route without any road")
     return Path(points, miles, seconds, roads)
 
 

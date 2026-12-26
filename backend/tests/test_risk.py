@@ -4,7 +4,17 @@ import random
 
 import pytest
 
-from planner.domain.risk import RAIN, SNOW, WIND, Risk, Weather, assess, severity, wind_risk
+from planner.domain.risk import (
+    RAIN,
+    SNOW,
+    WIND,
+    Risk,
+    Weather,
+    assess,
+    severity,
+    wind_edges,
+    wind_risk,
+)
 
 LOW, MODERATE, HIGH, SEVERE, NO_TRAVEL = Risk
 
@@ -109,3 +119,11 @@ def test_heatmap_severity_always_matches_the_checkpoint_band():
             # int(x * 50) // 50 is what the browser recovers from the JSON.
             for name in ("wind", "rain", "snow", "overall"):
                 assert int(level[name] * 50) // 50 == getattr(bands, name)
+
+
+@pytest.mark.parametrize(
+    ("load_lb", "edges"),
+    [(30_000, [25, 35, 45, 55]), (40_000, [25, 35, 45, 45]), (40_001, [25, 35, 35, 45])],
+)
+def test_the_legend_starts_each_wind_band_where_the_load_rules_do(load_lb, edges):
+    assert wind_edges(load_lb) == edges
