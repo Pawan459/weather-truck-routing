@@ -2,9 +2,9 @@
 
 Compares three truck routes by the weather at each checkpoint **when the truck gets there**, and says which one to take and why.
 
-**[Open the app](https://truck-routing.pkpawan954.workers.dev)** · **[Watch the walkthrough](https://truck-routing.pkpawan954.workers.dev/walkthrough.mp4)** (5 minutes, captions)
+**[Open the app](https://weather-truck-routing.pages.dev)** · **[Watch the walkthrough](https://weather-truck-routing.pages.dev/walkthrough.mp4)** (5 minutes, captions)
 
-[![The app comparing three routes: the one to take and why, the map with weather shading, the 48-hour slider](docs/screenshot.png)](https://truck-routing.pkpawan954.workers.dev)
+[![The app comparing three routes: the one to take and why, the map with weather shading, the 48-hour slider](docs/screenshot.png)](https://weather-truck-routing.pages.dev)
 
 React 19, TypeScript and MapLibre in front. Django 6 and Redis behind. No API keys.
 
@@ -50,7 +50,7 @@ Read `make_plan` in [`plan.py`](backend/planner/plan.py) first: it is this flow.
 | 16 at once | **0.13 ms** | 1.2 ms | 68,700 |
 | Before, one at a time | 19 ms | | |
 
-Measured on 28 December 2026 on an M5 Pro in low-power mode, with [oha](https://github.com/hatoo/oha) inside the Docker network. The way over the internet comes on top. Every answer names its source and time in the `Server-Timing` header.
+Measured on 28 December 2026 on an M5 Pro in low-power mode, with [oha](https://github.com/hatoo/oha) inside the Docker network. With other work keeping the Mac busy: 0.12 ms, and 99 of 100 under 0.6 ms. The way over the internet comes on top: 21 ms from India to the nearest Cloudflare city. Every answer names its source and time in the `Server-Timing` header.
 
 ![Where the first plan's time goes, for three trips. Nearly all of it is the free routing services](docs/benchmark.svg)
 
