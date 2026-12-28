@@ -55,18 +55,12 @@ Read `make_plan` in [`plan.py`](backend/planner/plan.py) first: it is this flow.
 ## Where the code is
 
 ```mermaid
-flowchart TB
-  subgraph browser [frontend/src]
-    app[App.tsx<br>usePlanner.ts] --> parts[components/<br>form, cards, slider]
-    app --> map[map/<br>routes, heatmap on the graphics card]
-  end
-  subgraph server [backend]
-    ready[config/ready.py<br>kept answers] --> api[planner/api.py<br>checks the question]
-    api --> plan[planner/plan.py<br>the steps in order]
-    plan --> domain[planner/domain/<br>the rules, no network]
-    plan --> services[planner/services/<br>routing, weather, places]
-  end
-  app -- /api --> ready
+flowchart LR
+  page["<b>frontend/src</b><br>form, cards, slider, map"] --> ready["<b>config/ready.py</b><br>kept answers"]
+  ready --> api["<b>planner/api.py</b><br>checks the question"]
+  api --> plan["<b>planner/plan.py</b><br>the steps in order"]
+  plan --> domain["<b>planner/domain</b><br>the rules, no network"]
+  plan --> services["<b>planner/services</b><br>routing, weather, places"]
 ```
 
 | Question | File |
