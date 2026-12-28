@@ -10,5 +10,7 @@ services:
     envVars:
       - key: REDIS_URL # a free Redis, for example Upstash in Frankfurt
         sync: false
+      - key: EDGE_URL
+        value: https://truck-routing.pkpawan954.workers.dev
       - key: EDGE_KEY # any long secret; the Worker sends it, everybody else is refused
         sync: false

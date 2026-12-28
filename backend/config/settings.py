@@ -24,6 +24,8 @@ if host := os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
 # With a key, only the edge Worker that knows it is answered, and it says who the visitor is.
 if EDGE_KEY := os.environ.get("EDGE_KEY", ""):
     TRUSTED_PROXIES = 1
+# The Worker's own address, when weather and place lookups have to go out through it.
+EDGE_URL = os.environ.get("EDGE_URL", "")
 
 INSTALLED_APPS = ["rest_framework", "planner"]
 MIDDLEWARE = [

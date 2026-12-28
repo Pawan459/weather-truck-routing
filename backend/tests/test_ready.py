@@ -1,5 +1,6 @@
 """Finished answers are given again without working, and Redis may go away at any time."""
 
+import httpx
 import pytest
 from django.core.cache import cache
 from django.core.wsgi import get_wsgi_application
@@ -8,6 +9,7 @@ from django.test import RequestFactory
 from config.edge import EdgeOnly
 from config.ready import ReadyAnswers, keep_for
 from config.shared_cache import Packed, SharedCache
+from planner.services import http, routing
 from tests.replay import TRIPS
 
 TRIP = TRIPS["cheyenne-laramie"]
@@ -101,3 +103,20 @@ def test_only_the_edge_gets_through_and_it_names_the_visitor():
     forged = {"HTTP_X_FORWARDED_FOR": "192.0.2.1", "HTTP_X_VISITOR": "203.0.113.7"}
     assert status(HTTP_X_EDGE_KEY="secret", **forged) == "200 OK"
     assert seen["HTTP_X_FORWARDED_FOR"] == "203.0.113.7"
+
+
+def test_weather_goes_out_through_the_edge_and_routing_does_not(settings, monkeypatch):
+    settings.EDGE_URL, settings.EDGE_KEY = "https://edge.example", "secret"
+    asked = []
+
+    def answer(request):
+        asked.append((str(request.url), request.headers.get("X-Edge-Key")))
+        return httpx.Response(200)
+
+    monkeypatch.setattr(http, "_client", httpx.Client(transport=httpx.MockTransport(answer)))
+    http.send_request("x", "GET", "https://api.open-meteo.com/v1/forecast", params={"a": 1})
+    http.send_request("x", "GET", f"{routing.OSRM}/table")
+    assert asked == [
+        ("https://edge.example/out/api.open-meteo.com/v1/forecast?a=1", "secret"),
+        (f"{routing.OSRM}/table", None),
+    ]

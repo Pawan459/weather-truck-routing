@@ -16,6 +16,8 @@ _client = httpx.Client(
     headers={"User-Agent": f"{settings.CLIENT_ID}/1.0", "X-Client-Id": settings.CLIENT_ID},
 )
 RETRY_PAUSES = (0.7, 2.0)
+# These count requests a second by address, so they are asked from our own, not from the edge.
+OWN_LIMIT = {"valhalla1.openstreetmap.de", "router.project-osrm.org"}
 _booking = threading.Lock()
 _next_turn: dict[str, float] = {}
 
@@ -39,9 +41,13 @@ def send_request(
     Dropped connections and 5xx answers are tried again after a pause. 4xx answers are
     returned, because only the caller knows what they mean.
     """
+    host = urlsplit(url).netloc
+    if settings.EDGE_URL and method == "GET" and host not in OWN_LIMIT:
+        url = url.replace("https://", f"{settings.EDGE_URL}/out/", 1)
+        kwargs["headers"] = {"X-Edge-Key": settings.EDGE_KEY}
     for pause in (0, *RETRY_PAUSES):
         time.sleep(pause)
-        _wait_for_turn(urlsplit(url).netloc, min_gap)
+        _wait_for_turn(host, min_gap)
         try:
             response = _client.request(method, url, **kwargs)
         except httpx.TimeoutException as error:
