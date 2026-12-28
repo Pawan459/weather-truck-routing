@@ -66,14 +66,15 @@ test("sends the trip and opens on the recommended route", async () => {
   });
   const cards = screen.getAllByRole("article");
   expect(cards).toHaveLength(3);
-  expect(within(cards[1]!).getByText("Recommended")).toBeVisible();
-  expect(within(cards[1]!).getByRole("button")).toHaveAttribute("aria-pressed", "true");
+  // Best first, whatever its letter.
+  expect(within(cards[0]!).getByText("Recommended")).toBeVisible();
+  expect(within(cards[0]!).getByRole("button")).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("heading", { name: "Checkpoints on Route B" })).toBeVisible();
 
   // Every risk is named in words, not only coloured.
   expect(within(cards[2]!).getByText(/50 mi Severe \(wind\)/)).toBeVisible();
 
-  await user.click(within(cards[0]!).getByRole("button"));
+  await user.click(within(cards[1]!).getByRole("button"));
   expect(screen.getByRole("heading", { name: "Checkpoints on Route A" })).toBeVisible();
 });
 

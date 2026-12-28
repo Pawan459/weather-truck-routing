@@ -42,7 +42,7 @@ flowchart LR
 | `REDIS_URL` | The shared cache. Without it each process keeps its own. |
 | `EDGE_KEY`, `EDGE_URL` | The secret shared with Cloudflare, and the Worker's address. Leave empty without a Worker. |
 | `ALLOWED_HOSTS` | Host names to answer, separated by commas. |
-| `API_RATE_LIMIT` | Requests per visitor, `120/min`. Trips also have a limit of 30 a minute. |
+| `API_RATE_LIMIT` | Requests per visitor, `120/min`. Trips also have a limit of 60 a minute. |
 | `CLIENT_ID` | How the app names itself to the free services. |
 | `OPEN_METEO_URL`, `OPEN_METEO_KEY` | For a paid Open-Meteo plan. |
 | `DEBUG` | `1` for development. |

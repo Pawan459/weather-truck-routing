@@ -5,6 +5,7 @@ import {
   fetchRoad,
   type Heatmap,
   heatmapFor,
+  type Place,
   type Plan,
   prepare,
   type Road,
@@ -20,14 +21,13 @@ export type Load<T> =
 const LONGEST_WAIT = 90;
 
 /**
- * Asks for a first road, a plan and its heatmap at once. Each shows as soon as it arrives.
+ * Asks for a plan and its heatmap at once. Each shows as soon as it arrives.
  * `expected` says that a trip follows at once, so the page starts by waiting for it.
  * A new trip cancels whatever is still running for the old one.
  */
 export function usePlanner(expected: boolean) {
   const [plan, setPlan] = useState<Load<Plan>>({ status: expected ? "loading" : "idle" });
   const [heatmap, setHeatmap] = useState<Load<Heatmap>>({ status: "idle" });
-  const [road, setRoad] = useState<Road | null>(null);
   const running = useRef(new AbortController());
 
   const asked = useRef<TripRequest>(null);
@@ -45,11 +45,6 @@ export function usePlanner(expected: boolean) {
       setHeatmap({ status: "idle" });
       asked.current = trip;
       prepare(trip);
-      setRoad(null);
-      fetchRoad(trip).then(
-        (found) => signal.aborted || setRoad(found),
-        () => {}, // the plan is on its way and will say what is wrong
-      );
       const found = await load(() => fetchPlan(trip), signal, setPlan);
       if (found) await loadHeatmap(found);
     },
@@ -58,7 +53,23 @@ export function usePlanner(expected: boolean) {
 
   useEffect(() => () => running.current.abort(), []);
 
-  return { road, plan, heatmap, submit, loadHeatmap };
+  return { plan, heatmap, submit, loadHeatmap };
+}
+
+/** The road between two places, half a second after they are picked or `asked` for by name. */
+export function useRoad(places: Place[], asked: boolean): Road | null {
+  const [found, setFound] = useState<{ key: string; road: Road } | null>(null);
+  const known = places.length === 2 && (asked || places.every(({ lat }) => lat !== undefined));
+  const key = known ? JSON.stringify(places) : "";
+  useEffect(() => {
+    if (!key) return;
+    const [from, to] = JSON.parse(key) as [Place, Place];
+    fetchRoad(from, to).then(
+      (road) => setFound({ key, road }),
+      () => {}, // only a first look: the plan will say what is wrong
+    );
+  }, [key]);
+  return found?.key === key ? found.road : null;
 }
 
 /** Run one request, keeping `set` informed. Waits and tries again when a free service is busy. */

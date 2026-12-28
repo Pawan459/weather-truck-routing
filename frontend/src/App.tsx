@@ -10,7 +10,7 @@ import { Verdict } from "./components/Verdict";
 import { miles, shortPlace } from "./format";
 import type { Theme, TripMap } from "./map/tripMap";
 import { fromLink, toLink } from "./tripLink";
-import { usePlanner } from "./usePlanner";
+import { usePlanner, useRoad } from "./usePlanner";
 
 // The map library is large, so the form is ready to use while it loads.
 const MapView = lazy(() =>
@@ -28,7 +28,7 @@ export function App() {
   const [chosen, setChosen] = useState<{ routeId: string; checkpoint: number | null } | null>(null);
   const [editing, setEditing] = useState(false);
   const [request, setRequest] = useState(() => fromLink(window.location.search));
-  const { road, plan, heatmap, submit, loadHeatmap } = usePlanner(request !== null);
+  const { plan, heatmap, submit, loadHeatmap } = usePlanner(request !== null);
   const [places, setPlaces] = useState<Place[]>(() => (request ? [request.origin, request.destination] : []));
   const [map, setMap] = useState<TripMap | null>(null);
   const results = useRef<HTMLHeadingElement>(null);
@@ -42,6 +42,7 @@ export function App() {
   const checkpoint = chosen?.checkpoint ?? null;
   // Everything the answer will need has its room already, so nothing jumps when it arrives.
   const waiting = plan.status === "loading" && !editing;
+  const road = useRoad(places, waiting);
 
   useEffect(() => {
     if (data) results.current?.focus();
@@ -161,7 +162,7 @@ export function App() {
       )}
       {data && (
         <div className="cards">
-          {data.routes.map((route) => (
+          {data.routes.toSorted((a, b) => a.rank - b.rank).map((route) => (
             <RouteCard
               key={route.id}
               route={route}

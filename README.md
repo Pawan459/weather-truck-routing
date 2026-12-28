@@ -42,7 +42,7 @@ Read `make_plan` in [`plan.py`](backend/planner/plan.py) first: it is this flow.
 
 ## Speed
 
-![Time to answer on a log scale: 6 µs from memory, 55 µs from Redis, 0.08 ms over HTTP, 19 ms before, 4 to 10 s for a new trip](docs/speed.svg)
+![Time to answer on a log scale: 6 µs from memory, 55 µs from Redis, 0.08 ms over HTTP, 19 ms before, half a second for the first road of a new trip, 4 to 10 s for its plan](docs/speed.svg)
 
 | A trip asked again, over HTTP in Docker | Median | 99 of 100 under | Answers a second |
 | --- | --- | --- | --- |
@@ -63,7 +63,7 @@ flowchart LR
   work -.-> services[(Routing,<br>weather)]
 ```
 
-A question goes only as far right as it must. Each step keeps the answer: 5 minutes for "leave now", 10 for a later departure; routes stay in Redis for a week and forecasts for 30 minutes. Once both places are picked, the page plans the trip while the form is still being filled in. Without Redis the app works on, only slower.
+A question goes only as far right as it must. Each step keeps the answer: 5 minutes for "leave now", 10 for a later departure; routes stay in Redis for a week and forecasts for 30 minutes. Once both places are picked, the page plans the trip while the form is still being filled in. A new trip has its road on the map after half a second, while the truck routes and the weather are worked out. Without Redis the app works on, only slower.
 
 The slider asks the server nothing: all 49 hours are on the graphics card (724 frames of playing, median 16.7 ms, slowest 17.8 ms).
 
@@ -88,7 +88,7 @@ The slider asks the server nothing: all 49 hours are on the graphics card (724 f
 
 ## Tests
 
-175 backend, 24 frontend and 8 browser tests, with axe in both themes. They run offline on recorded answers of the real services.
+176 backend, 26 frontend and 8 browser tests, with axe in both themes. They run offline on recorded answers of the real services.
 
 ```sh
 cd backend && uv run pytest                                        # rules, routing, API, caches
