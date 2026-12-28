@@ -52,7 +52,7 @@ Read `make_plan` in [`plan.py`](backend/planner/plan.py) first: it is this flow.
 
 Measured on 28 December 2026 on an M5 Pro in low-power mode, with [oha](https://github.com/hatoo/oha) inside the Docker network. With other work keeping the Mac busy: 0.12 ms, and 99 of 100 under 0.6 ms. Every answer names its source and time in the `Server-Timing` header.
 
-| The hosted app, on free plans, from India | Median | Range |
+| The hosted app, on free plans, over the internet | Median | Range |
 | --- | --- | --- |
 | A trip asked again (99 requests) | **22 ms** | 95 of 100 under 29 ms, slowest 44 ms |
 | The page (99 requests) | **19 ms** | 95 of 100 under 41 ms, slowest 51 ms |
