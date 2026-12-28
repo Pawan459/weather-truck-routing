@@ -191,6 +191,30 @@ def test_a_refused_place_search_uses_the_backup_and_is_not_remembered(monkeypatc
     assert asked == [places.PHOTON, places.NOMINATIM] * 2
 
 
+def test_typing_goes_on_with_towns_while_the_place_search_is_down(monkeypatch):
+    from planner.services import places
+
+    def town(name, state, country="US", kind="PPL"):
+        spot = {"name": name, "admin1": state, "country_code": country, "feature_code": kind}
+        return {**spot, "latitude": 35.0, "longitude": -85.0}
+
+    found = [town("Salem", "Oregon"), town("Salem", "Tamil Nadu", "IN")]
+    found += [town("Salem", "Ontario", "CA"), town("Salem Dam", "Ohio", kind="DAM")]
+    asked = []
+
+    def reply(service, method, url, **options):
+        asked.append(url)
+        if url == places.PHOTON:
+            return httpx.Response(521)
+        return httpx.Response(200, json={"results": found})
+
+    monkeypatch.setattr(places, "send_request", reply)
+    for text in ("salem", "salem, or"):
+        answer = APIClient().get("/api/places", {"q": text}).json()["places"]
+        assert [place["label"] for place in answer] == ["Salem, Oregon", "Salem, Ontario, Canada"]
+    assert asked == [places.PHOTON, places.TOWNS, places.TOWNS]  # it rests for a minute
+
+
 def test_an_unknown_place_is_explained(monkeypatch):
     monkeypatch.setattr("planner.services.places._photon", lambda query: [])
     response = ask("plan")

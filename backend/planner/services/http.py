@@ -34,7 +34,12 @@ def reading(service: str):
 
 
 def send_request(
-    service: str, method: str, url: str, min_gap: float = 0, **kwargs
+    service: str,
+    method: str,
+    url: str,
+    min_gap: float = 0,
+    retry_pauses: tuple[float, ...] = RETRY_PAUSES,
+    **kwargs,
 ) -> httpx.Response:
     """Send a request, waiting so calls to one host start at least `min_gap` seconds apart.
 
@@ -45,7 +50,7 @@ def send_request(
     if settings.EDGE_URL and method == "GET" and host not in OWN_LIMIT:
         url = url.replace("https://", f"{settings.EDGE_URL}/out/", 1)
         kwargs["headers"] = {"X-Edge-Key": settings.EDGE_KEY}
-    for pause in (0, *RETRY_PAUSES):
+    for pause in (0, *retry_pauses):
         time.sleep(pause)
         _wait_for_turn(host, min_gap)
         try:

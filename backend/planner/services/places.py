@@ -1,7 +1,7 @@
 """Find places by name.
 
 Photon allows search-as-you-type. Nominatim forbids it, so it is only the backup for a name
-the user has submitted.
+the user has submitted. While somebody types, Open-Meteo's list of towns is the backup.
 """
 
 from dataclasses import dataclass
@@ -15,11 +15,13 @@ from planner.services.http import reading, send_request
 
 SERVICE = "The place search"
 PHOTON = "https://photon.komoot.io/api/"
+TOWNS = "https://geocoding-api.open-meteo.com/v1/search"
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
 NORTH_AMERICA = "-170,14,-50,72"  # west, south, east, north
 COUNTRIES = {"US": "", "CA": "Canada", "MX": "Mexico"}
 LIMIT = 5
 CACHE_SECONDS = 7 * 24 * 3600
+PHOTON_REST_SECONDS = 60  # after a failure, so that not every key pressed waits for it
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,16 @@ def search(text: str) -> list[Place]:
     return places
 
 
+def suggest(text: str) -> list[Place]:
+    """Places for text that is still being typed."""
+    if not cache.get("photon-rests"):
+        try:
+            return search(text)
+        except UpstreamError:
+            cache.set("photon-rests", True, PHOTON_REST_SECONDS)
+    return _towns(text.split(",")[0].strip())
+
+
 def find(text: str, field: str) -> Place:
     """The best match for text the user typed without picking a suggestion."""
     try:
@@ -65,7 +77,7 @@ def find(text: str, field: str) -> Place:
 @reading(SERVICE)
 def _photon(query: str) -> list[Place]:
     params = {"q": query, "limit": LIMIT * 2, "lang": "en", "bbox": NORTH_AMERICA}
-    response = send_request(SERVICE, "GET", PHOTON, params=params, timeout=5)
+    response = send_request(SERVICE, "GET", PHOTON, params=params, timeout=5, retry_pauses=())
     places: dict[str, Place] = {}
     for feature in response.json()["features"]:
         details = feature["properties"]
@@ -87,6 +99,21 @@ def _label(details: dict) -> str:
         COUNTRIES[details["countrycode"]],
     )
     return ", ".join(dict.fromkeys(filter(None, parts)))
+
+
+@reading(SERVICE)
+def _towns(query: str) -> list[Place]:
+    params = {"name": query, "count": 30, "language": "en"}
+    response = send_request(SERVICE, "GET", TOWNS, params=params, timeout=5)
+    towns: dict[str, Place] = {}
+    for match in response.json().get("results", []):
+        if match["country_code"] in COUNTRIES and match["feature_code"].startswith("PPL"):
+            parts = (match["name"], match.get("admin1"), COUNTRIES[match["country_code"]])
+            label = ", ".join(filter(None, parts))
+            towns.setdefault(
+                label, Place(label, round(match["latitude"], 5), round(match["longitude"], 5))
+            )
+    return list(towns.values())[:LIMIT]
 
 
 @reading(SERVICE)

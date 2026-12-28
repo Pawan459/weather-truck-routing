@@ -87,7 +87,7 @@ def _resolve(data: dict, field: str) -> Place:
 class PlacesView(APIView):
     def get(self, request: Request) -> Response:
         text = request.query_params.get("q", "").strip()[:200]
-        matches = places.search(text) if len(text) >= 2 else []
+        matches = places.suggest(text) if len(text) >= 2 else []
         headers = {"Cache-Control": keep_for(PLACES_SECONDS)} if matches else None
         return Response({"places": [_place_json(place) for place in matches]}, headers=headers)
 

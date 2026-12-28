@@ -3,7 +3,12 @@
 //
 // It runs twice. On Pages it is the site. As a Worker it has the timer, which Pages lacks, and
 // takes Django's own questions to the weather and place services.
-const HELPERS = ["api.open-meteo.com", "photon.komoot.io", "nominatim.openstreetmap.org"];
+const HELPERS = [
+  "api.open-meteo.com",
+  "geocoding-api.open-meteo.com",
+  "photon.komoot.io",
+  "nominatim.openstreetmap.org",
+];
 
 export default {
   async fetch(request, env, context) {

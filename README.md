@@ -16,7 +16,7 @@ Compares three truck routes by the weather at each checkpoint **when the truck g
 | Trip asked again | **0.08 ms** in Docker, **22 ms** over the internet |
 | New trip | Road after **0.3 s**, whole plan after **8 s** (free routing services, one request a second) |
 | Forecast slider | 60 frames a second, also on a phone with a processor 4 times slower |
-| Tests | 176 backend, 26 frontend, 8 in the browser |
+| Tests | 177 backend, 26 frontend, 8 in the browser |
 
 [Run it](#run-it) · [How a plan is made](#how-a-plan-is-made) · [Where the code is](#where-the-code-is) · [Speed](#speed) · [Edge cases](#edge-cases) · [Tests](#tests) · [Hosting](HOSTING.md)
 
@@ -132,6 +132,7 @@ The slider asks the server nothing: all 49 hours are on the graphics card.
 | Any No Travel stretch | Behind every open route. |
 | No open route | None is recommended. The first open departure in 24 hours is offered. |
 | Truck router down, or a trip over 900 miles | Car routes, and the page says to check bridges and weight limits. |
+| Place search down | Typing goes on with a list of towns; a submitted address is looked up at a second service. |
 | Too many lookups for the free weather service | A wider interval, and the page says so. |
 
 "Strictly in order" has a cost: a slightly safer route wins even when it is much slower. The page states the extra time.
@@ -140,7 +141,7 @@ The slider asks the server nothing: all 49 hours are on the graphics card.
 
 ## Tests
 
-176 backend, 26 frontend and 8 browser tests, with axe in both themes. They run offline on recorded answers of the real services.
+177 backend, 26 frontend and 8 browser tests, with axe in both themes. They run offline on recorded answers of the real services.
 
 ```sh
 cd backend && uv run pytest                                        # rules, routing, API, caches
@@ -150,4 +151,4 @@ cd backend && uv run python -m tests.replay serve cheyenne-laramie # then, in fr
 
 ## Sources
 
-Routes: [Valhalla](https://valhalla.openstreetmap.de) by FOSSGIS and [OSRM](https://project-osrm.org). Forecasts: [Open-Meteo](https://open-meteo.com), CC BY 4.0. Places: [Photon](https://photon.komoot.io) and [Nominatim](https://nominatim.org). Tiles: [OpenFreeMap](https://openfreemap.org). Data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+Routes: [Valhalla](https://valhalla.openstreetmap.de) by FOSSGIS and [OSRM](https://project-osrm.org). Forecasts: [Open-Meteo](https://open-meteo.com), CC BY 4.0. Places: [Photon](https://photon.komoot.io), [Nominatim](https://nominatim.org) and Open-Meteo. Tiles: [OpenFreeMap](https://openfreemap.org). Data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
