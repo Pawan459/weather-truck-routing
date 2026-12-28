@@ -25,9 +25,13 @@ export default {
     return answer;
   },
 
-  // The free API host sleeps after 15 quiet minutes and takes most of a minute to wake up.
-  async scheduled(_event, env) {
-    await fetch(env.API + "/api/health");
+  // The free API host sleeps after 15 quiet minutes and takes most of a minute to wake up. From
+  // January it may sleep from 00:00 to 13:00 UTC, so that its 750 free hours last the month.
+  async scheduled({ scheduledTime }, env) {
+    const at = new Date(scheduledTime);
+    if (at.getUTCFullYear() > 2026 && at.getUTCHours() < 13) return;
+    const others = (env.ALSO_AWAKE ?? "").split(" ").filter(Boolean);
+    await Promise.allSettled([`${env.API}/api/health`, ...others].map((url) => fetch(url)));
   },
 };
 

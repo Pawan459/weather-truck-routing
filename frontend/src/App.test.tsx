@@ -6,7 +6,12 @@ import { forgetAnswers } from "./api";
 import { closedPlan, openPlan, time } from "./testPlan";
 
 // jsdom has no WebGL, so these tests also prove the page is complete without the map.
-const heatmap = { times: Array.from({ length: 49 }, () => time("2026-12-22T07:00")) };
+const start = time("2026-12-22T07:00");
+const calm = [Array.from({ length: 49 }, () => 10)];
+const heatmap = {
+  times: Array.from({ length: 49 }, (_, hour) => ({ ...start, at: start.at + hour * 3600 })),
+  layers: { overall: calm, wind: calm, rain: calm, snow: calm },
+};
 type Answer = { status: number; body: unknown };
 let answers: Record<string, Answer[]>;
 let sent: { path: string; query: Record<string, string> }[];
@@ -124,15 +129,33 @@ test("a reload plans the same trip again", async () => {
   expect(sent[0]!.query).toMatchObject({ from: "Cheyenne", to: "Laramie", every: "10" });
 });
 
-test("the heatmap is asked for the exact departure the plan used", async () => {
+test("the heatmap is asked for together with the plan", async () => {
   answers.plan = [{ status: 200, body: openPlan }];
   await submitTrip();
-  await screen.findByText(/^Take Route B/);
-  expect(sent[1]).toMatchObject({
-    path: "heatmap",
-    query: { leave: "2026-12-22T07:30:00.000Z", from: openPlan.trip.origin.label },
-  });
   expect(await screen.findByRole("slider", { name: "Forecast hour" })).toBeEnabled();
+  expect(sent.map(({ path }) => path)).toEqual(["plan", "heatmap"]);
+  // Neither changes the weather around the routes, so every such trip shares one answer.
+  expect(sent[1]!.query).toMatchObject({ leave: "now", every: "25", driver: "solo" });
+});
+
+test("a heatmap that starts at another hour than the plan is asked for again", async () => {
+  answers.plan = [{ status: 200, body: openPlan }];
+  const late = heatmap.times.map((hour) => ({ ...hour, at: hour.at + 3600 }));
+  answers.heatmap = [
+    { status: 200, body: { ...heatmap, times: late } },
+    { status: 200, body: heatmap },
+  ];
+  await submitTrip();
+  expect(await screen.findByRole("slider", { name: "Forecast hour" })).toBeEnabled();
+  expect(sent.at(-1)).toMatchObject({ path: "heatmap", query: { leave: "2026-12-22T07:30:00.000Z" } });
+});
+
+test("while a trip is worked out, its form can be opened again", async () => {
+  vi.stubGlobal("fetch", () => new Promise(() => {}));
+  const user = await submitTrip();
+  expect(screen.getByText(/^Finding three routes/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Edit trip" }));
+  expect(screen.getByRole("combobox", { name: "Origin" })).toHaveValue("Cheyenne");
 });
 
 test("the wind legend skips a level that the load rules raise", async () => {
@@ -194,7 +217,8 @@ test("keeps the plan when only the heatmap fails, and can load it again", async 
   const failure = { code: "unavailable", message: "Not available.", field: null, retry_after: null };
   answers.plan = [{ status: 200, body: openPlan }];
   answers.heatmap = [
-    { status: 502, body: failure },
+    { status: 502, body: failure }, // asked with the plan
+    { status: 502, body: failure }, // asked again once the plan is there
     { status: 200, body: heatmap },
   ];
   const user = await submitTrip();

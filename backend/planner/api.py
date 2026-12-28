@@ -34,9 +34,9 @@ from planner.plan import (
 from planner.services import places
 from planner.services.places import Place, timezone_at
 
-# Trips wait on slow services. At most 5 of the server's 16 threads do that at once, so the page,
+# Trips wait on slow services. At most 8 of the server's 16 threads do that at once, so the page,
 # the place search and the health check have threads left.
-_open_slots = BoundedSemaphore(5)
+_open_slots = BoundedSemaphore(8)
 _same_trip: WeakValueDictionary[str, Lock] = WeakValueDictionary()
 
 NOW_SECONDS, LATER_SECONDS = 5 * 60, 10 * 60  # how long a finished answer is given again

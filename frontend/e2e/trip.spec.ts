@@ -50,6 +50,7 @@ test("plan a trip, read a checkpoint and move through the forecast", async ({ pa
   const before = await map.screenshot();
   const slider = page.getByRole("slider");
   await slider.focus();
+  await slider.press("Home"); // ends the truck's own first drive
   for (let i = 0; i < 24; i++) await slider.press("ArrowRight");
   await expect(slider).toHaveAttribute("aria-valuetext", /hour 24 of 48/);
   await expect.poll(async () => (await map.screenshot()).equals(before)).toBe(false);
@@ -59,7 +60,8 @@ test("plan a trip, read a checkpoint and move through the forecast", async ({ pa
 
 for (const theme of ["light", "dark"] as const) {
   test(`has no accessibility violations or sideways scroll in ${theme}`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: theme });
+    // Without motion, so that no card is measured while it still fades in.
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
     await page.goto("/");
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await planTrip(page);

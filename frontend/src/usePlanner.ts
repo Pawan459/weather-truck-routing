@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, fetchHeatmap, fetchPlan, type Heatmap, type Plan, type TripRequest } from "./api";
+import {
+  ApiError,
+  fetchPlan,
+  type Heatmap,
+  heatmapFor,
+  type Plan,
+  prepare,
+  type TripRequest,
+} from "./api";
 
 export type Load<T> =
   | { status: "idle" }
@@ -10,17 +18,20 @@ export type Load<T> =
 const LONGEST_WAIT = 90;
 
 /**
- * Loads a plan, then its heatmap. The plan shows as soon as it arrives; the heatmap follows.
+ * Asks for a plan and its heatmap at once. The plan shows as soon as it arrives.
+ * `expected` says that a trip follows at once, so the page starts by waiting for it.
  * A new trip cancels whatever is still running for the old one.
  */
-export function usePlanner() {
-  const [plan, setPlan] = useState<Load<Plan>>({ status: "idle" });
+export function usePlanner(expected: boolean) {
+  const [plan, setPlan] = useState<Load<Plan>>({ status: expected ? "loading" : "idle" });
   const [heatmap, setHeatmap] = useState<Load<Heatmap>>({ status: "idle" });
   const running = useRef(new AbortController());
 
-  const loadHeatmap = useCallback(async ({ trip }: Plan) => {
+  const asked = useRef<TripRequest>(null);
+
+  const loadHeatmap = useCallback(async (found: Plan) => {
     const { signal } = running.current;
-    await load(() => fetchHeatmap(trip), signal, setHeatmap);
+    await load(() => heatmapFor(found, asked.current!), signal, setHeatmap);
   }, []);
 
   const submit = useCallback(
@@ -29,6 +40,8 @@ export function usePlanner() {
       running.current = new AbortController();
       const { signal } = running.current;
       setHeatmap({ status: "idle" });
+      asked.current = trip;
+      prepare(trip);
       const found = await load(() => fetchPlan(trip), signal, setPlan);
       if (found) await loadHeatmap(found);
     },

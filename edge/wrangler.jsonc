@@ -1,10 +1,9 @@
 {
-  // The timer that keeps the API awake, 20 hours a day: awake all day would use up the host's
-  // 750 free hours a month. The site itself is on Pages: see HOSTING.md.
+  // The timer that keeps the API awake. The site itself is on Pages: see HOSTING.md.
   "name": "truck-routing",
   "main": "worker.js",
   "compatibility_date": "2026-12-15",
   "workers_dev": true,
   "vars": { "API": "https://weather-truck-routing-api-hp0y.onrender.com" },
-  "triggers": { "crons": ["*/10 0-3,8-23 * * *"] }
+  "triggers": { "crons": ["*/10 * * * *"] }
 }

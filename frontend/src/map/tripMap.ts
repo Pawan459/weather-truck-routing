@@ -11,7 +11,7 @@ import {
   setWorkerUrl,
 } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import type { Heatmap, Layer, LonLat, Plan, Route } from "../api";
+import type { Checkpoint, Heatmap, Layer, LonLat, Place, Plan, Route } from "../api";
 import { RISK_SHAPES, RISKS } from "../risk";
 import { between, labelSpot, stretches } from "./geo";
 import { HeatLayer } from "./heatLayer";
@@ -38,10 +38,13 @@ export class TripMap {
     closeOnClick: false,
   });
   private readonly truck = new Marker({ element: element("div", "truck-marker", TRUCK) });
+  private readonly spot = new Marker({ element: element("div", "spot-marker", "") });
   private readonly labels = new Map<string, HTMLElement>();
   private markers: Marker[] = [];
   private theme: Theme = "light";
   private plan: Plan | null = null;
+  private ends: LonLat[] = [];
+  private inView: LonLat[] = []; // kept in view when the window changes, until the person moves the map
   private selected: Route | undefined;
   private targetHour = 0;
   private arriveAt = 0;
@@ -75,6 +78,10 @@ export class TripMap {
       if (!this.map.getLayer("routes")) {
         this.map.setStyle({ version: 8, sources: {}, layers: [] }, { diff: false });
       }
+    });
+    this.map.on("resize", () => this.frameView(0));
+    this.map.on("movestart", (event) => {
+      if (event.originalEvent) this.inView = [];
     });
     this.map.on("webglcontextrestored", () => this.setTheme(this.theme));
     // One handler decides what a click means: a checkpoint, else a route, else close the popup.
@@ -122,18 +129,47 @@ export class TripMap {
     this.plan = plan;
     this.placeMarkers();
     this.refresh();
-    if (!plan) return;
-    const bounds = new LngLatBounds();
-    for (const route of plan.routes) for (const point of route.line) bounds.extend(point);
+    if (plan) this.fit(plan.routes.flatMap((route) => route.line));
+  }
+
+  /** Before there is a plan: the places picked so far, and a dashed line between two of them. */
+  showPlaces(places: Place[]) {
+    this.ends = places.flatMap(({ lat, lon }) =>
+      lat === undefined || lon === undefined ? [] : [[lon, lat] satisfies LonLat],
+    );
+    if (this.plan) return;
+    this.placeMarkers();
+    this.refresh();
+    if (this.ends.length === 1) this.map.easeTo({ center: this.ends[0]!, zoom: 5, duration: 700 });
+    if (this.ends.length === 2) this.fit(this.ends);
+  }
+
+  /** Ring one checkpoint while the pointer is on it in a card or in the table. */
+  peek(checkpoint: Checkpoint | null) {
+    if (!checkpoint) return void this.spot.remove();
+    this.spot.setLngLat(checkpoint.position);
+    if (!this.spot.getElement().isConnected) this.spot.addTo(this.map);
+  }
+
+  private fit(points: LonLat[]) {
+    this.inView = points;
     // The forecast bar has just taken some of the map's height. Without this, MapLibre would
     // fit the routes to the old size and cut off the lowest one.
     this.map.resize();
+    this.frameView(700);
+  }
+
+  private frameView(duration: number) {
+    const [first] = this.inView;
+    if (!first) return;
+    const bounds = new LngLatBounds(first, first);
+    for (const point of this.inView) bounds.extend(point);
     const { clientWidth: width, clientHeight: height } = this.map.getContainer();
     const side = Math.min(60, width * 0.08);
     const vertical = Math.min(60, height * 0.12);
     this.map.fitBounds(bounds, {
       padding: { left: side, right: side, top: vertical, bottom: vertical },
-      duration: 700,
+      duration,
     });
   }
 
@@ -224,6 +260,14 @@ export class TripMap {
       map.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     }
     map.addLayer(this.heat, labels);
+    map.addSource("sketch", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    map.addLayer({
+      id: "sketch",
+      type: "line",
+      source: "sketch",
+      layout: { "line-cap": "round" },
+      paint: { "line-color": themeColor("accent"), "line-width": 3, "line-dasharray": [0.5, 2] },
+    });
     const addLine = (id: string, paint: LineLayerSpecification["paint"]) => {
       const layout = {
         "line-cap": "round",
@@ -284,6 +328,9 @@ export class TripMap {
     }
     const send = (source: string, features: Feature[]) =>
       this.map.getSource<GeoJSONSource>(source)?.setData({ type: "FeatureCollection", features });
+    const sketched = !this.plan && this.ends.length === 2;
+    const geometry = { type: "LineString", coordinates: this.ends } satisfies Feature["geometry"];
+    send("sketch", sketched ? [{ type: "Feature", geometry, properties: {} }] : []);
     send("routes", lines);
     send("checkpoints", points);
     this.drawHour(this.heat.hour);
@@ -294,13 +341,12 @@ export class TripMap {
     this.markers = [];
     this.labels.clear();
     const routes = this.plan?.routes ?? [];
-    const line = routes[0]?.line;
-    if (!line) return;
+    const line = routes[0]?.line ?? this.ends;
     const add = (content: HTMLElement, at: LonLat, anchor: "center" | "bottom") =>
       this.markers.push(new Marker({ element: content, anchor }).setLngLat(at).addTo(this.map));
 
-    add(element("div", "place-marker", "Start"), line[0]!, "bottom");
-    add(element("div", "place-marker", "End"), line.at(-1)!, "bottom");
+    if (line.length) add(element("div", "place-marker", "Start"), line[0]!, "bottom");
+    if (line.length > 1) add(element("div", "place-marker", "End"), line.at(-1)!, "bottom");
     for (const route of routes) {
       const label = element("button", "route-marker", routeLabel(route));
       label.addEventListener("click", (event) => {

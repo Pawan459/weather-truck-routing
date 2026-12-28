@@ -88,17 +88,21 @@ button {
   white-space: nowrap;
 }
 
-/* Layout: the answer and the table scroll on the left, the map stays put on the right. */
+/* Layout: the answer, the routes and the table scroll on the left, the map stays put on the right.
+   On a phone they stand in the order of the page: answer, map, routes, table. */
 .app {
   display: grid;
   grid-template-columns: 472px minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto auto 1fr;
   min-height: 100dvh;
   background: var(--surface);
 }
-.answer, .details {
+.answer, .cards, .details {
   grid-column: 1;
   padding: 20px 24px;
+}
+.answer {
+  padding-bottom: 0;
 }
 .details {
   padding-top: 0;
@@ -108,7 +112,7 @@ button {
 }
 .stage {
   grid-column: 2;
-  grid-row: 1 / span 2;
+  grid-row: 1 / span 3;
   position: sticky;
   top: 0;
   height: 100dvh;
@@ -123,6 +127,9 @@ button {
   gap: 12px;
 }
 h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: 1.25rem;
   font-weight: 750;
   letter-spacing: -0.01em;
@@ -140,12 +147,14 @@ h1 {
   background: var(--accent);
   color: var(--on-accent);
 }
+:is(.primary, .secondary, .icon-button, .example, .card, .choices span) {
+  transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+}
+:is(.primary, .secondary, .icon-button, .example):active:enabled {
+  transform: scale(0.97);
+}
 .primary:hover {
   background: color-mix(in oklab, var(--accent) 88%, var(--ink));
-}
-.primary:disabled {
-  opacity: 0.6;
-  cursor: progress;
 }
 .secondary {
   flex: none;
@@ -175,10 +184,15 @@ h1 {
 /* Trip form */
 .trip-form {
   display: grid;
-  gap: 16px;
+  gap: 14px;
 }
 .field {
   position: relative;
+}
+.field-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: inherit;
 }
 .field > label, .field > legend {
   display: block;
@@ -291,11 +305,35 @@ h1 {
 .examples {
   color: var(--muted);
 }
-.examples li {
-  margin-top: 6px;
+.examples ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.example {
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 20px;
+  color: var(--accent);
+  font-weight: 650;
+}
+.example:hover {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 /* Progress */
+.waiting {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  min-height: 224px; /* this and the next are as high as an answer usually is */
+}
+.forecast-waiting {
+  height: 243px;
+}
 .progress {
   color: var(--muted);
 }
@@ -335,6 +373,12 @@ h1 {
   text-wrap: balance;
   margin-bottom: 6px;
 }
+.verdict-arrival {
+  font-size: 1.0625rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 4px;
+}
 .verdict.blocked {
   background: color-mix(in oklab, var(--risk-4) 12%, var(--surface));
   border: 1px solid var(--risk-4);
@@ -359,13 +403,41 @@ h1 {
 .cards {
   display: grid;
   gap: 10px;
-  margin-top: 18px;
+  align-content: start;
 }
 .card {
   position: relative;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 12px 14px;
+}
+.card-waiting {
+  height: 146px; /* a card with one line of risks, so little moves when the routes arrive */
+  background: linear-gradient(100deg, var(--raised) 40%, var(--ground) 50%, var(--raised) 60%) 0 0 / 300% 100%;
+  animation: waiting 1.4s linear infinite;
+}
+@keyframes waiting {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+article.card {
+  animation: arrive 0.35s ease-out backwards;
+}
+.card:nth-child(2) {
+  animation-delay: 0.06s;
+}
+.card:nth-child(3) {
+  animation-delay: 0.12s;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 .card:hover {
   background: var(--raised);
@@ -435,9 +507,11 @@ h1 {
   display: flex;
   align-items: flex-end;
   gap: 1px;
-  height: 24px;
-  margin-top: 8px;
+  height: 30px;
+  margin-top: 6px;
   border-bottom: 1px solid var(--control);
+  position: relative; /* above the button that covers the card */
+  cursor: crosshair;
 }
 .strip span {
   min-width: 3px;
@@ -505,7 +579,7 @@ h1 {
   text-align: left;
   font-weight: 650;
 }
-.checkpoints tr[data-active="true"] {
+.checkpoints tbody tr:not(.stop):hover, .checkpoints tr[data-active="true"] {
   background: var(--raised);
 }
 .checkpoints td > .risk-icon {
@@ -585,6 +659,15 @@ h1 {
 .truck-marker svg {
   width: 19px;
   fill: var(--on-accent);
+}
+.spot-marker {
+  width: 30px;
+  height: 30px;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--surface);
+  pointer-events: none;
+  z-index: 3;
 }
 .maplibregl-popup {
   z-index: 4;
@@ -695,17 +778,37 @@ h1 {
 }
 .slider {
   display: flex;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: 8px;
+}
+.slider .icon-button {
+  margin-bottom: 20px; /* level with the slider, above its hours */
 }
 .track {
   flex: 1;
   min-width: 0;
 }
+/* A slider's handle is 16 px wide, so its scale starts and ends 8 px inside. Each bar stands in the
+   middle of its hour. */
+.hours {
+  display: block;
+  height: 46px;
+  width: calc((100% - 16px) * 49 / 48);
+  margin-left: calc(8px - (100% - 16px) / 96);
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.hours-trip {
+  fill: var(--ink);
+}
+.hours-now {
+  fill: var(--ink);
+  opacity: 0.16;
+}
 .track input {
   display: block;
   width: 100%;
-  height: 44px;
+  height: 32px;
   margin: 0;
   accent-color: var(--accent);
   cursor: pointer;
@@ -743,8 +846,11 @@ h1 {
   .app {
     display: block;
   }
-  .answer, .details {
+  .answer, .cards, .details {
     padding: 16px;
+  }
+  .details {
+    padding-top: 0;
   }
   .stage {
     position: static;
@@ -756,14 +862,17 @@ h1 {
     flex: none;
     height: min(62dvh, 520px);
   }
-  .details {
-    padding-top: 20px;
-  }
   .forecast {
     padding-inline: 16px;
   }
   .layers {
     width: 100%;
+  }
+  .waiting {
+    min-height: 240px;
+  }
+  .forecast-waiting {
+    height: 300px;
   }
   .ticks span:nth-child(even) {
     display: none;
@@ -779,6 +888,13 @@ h1 {
 
 /* All six columns fit a phone: only the arrival with a day or a time zone takes a second line. */
 @media (max-width: 480px) {
+  h1 {
+    font-size: 1.0625rem;
+    gap: 8px;
+  }
+  .forecast-waiting {
+    height: 345px;
+  }
   .checkpoints table {
     font-size: 0.8125rem;
   }
@@ -792,8 +908,15 @@ h1 {
   }
 }
 
+@media (max-width: 380px) {
+  .waiting {
+    min-height: 319px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .progress-bar {
-    animation: none;
+  *, ::before, ::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

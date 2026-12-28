@@ -1,4 +1,5 @@
-import type { Risk, Route } from "../api";
+import type { PointerEvent } from "react";
+import type { Checkpoint, Risk, Route } from "../api";
 import { dayClock, duration, miles } from "../format";
 import { CONDITIONS, RISK_NAMES, RISKS } from "../risk";
 import { RiskIcon } from "./RiskIcon";
@@ -7,10 +8,13 @@ interface Props {
   route: Route;
   recommended: boolean;
   selected: boolean;
-  onSelect(id: string): void;
+  /** Travel time of the slowest route. Every strip is drawn on that one scale. */
+  longest: number;
+  onSelect(id: string, checkpoint?: number): void;
+  onPeek(checkpoint: Checkpoint | null): void;
 }
 
-export function RouteCard({ route, recommended, selected, onSelect }: Props) {
+export function RouteCard({ route, recommended, selected, longest, onSelect, onPeek }: Props) {
   const rest = route.travel_minutes - route.driving_minutes;
   const levels = RISKS.toReversed().filter((risk) => route.miles_by_risk[risk] > 0);
   return (
@@ -30,7 +34,7 @@ export function RouteCard({ route, recommended, selected, onSelect }: Props) {
         </span>
         <span>{miles(route.miles)}</span>
       </p>
-      <RiskStrip route={route} />
+      <RiskStrip route={route} longest={longest} onSelect={onSelect} onPeek={onPeek} />
       <ul className="risk-miles" aria-label="Miles at each risk level">
         {levels.map((risk) => (
           <li key={risk}>
@@ -57,8 +61,20 @@ const causes = (route: Route, risk: Risk) =>
     )
     .join(", ");
 
-/** The trip from start to end. Taller and warmer means riskier, so it reads without colour. */
-function RiskStrip({ route }: { route: Route }) {
+/**
+ * The trip from start to end: longer means more hours, taller and warmer means riskier. Moving
+ * along it shows the spot on the map, a press opens that checkpoint. The table below offers the
+ * same to a keyboard.
+ */
+function RiskStrip({ route, longest, onSelect, onPeek }: Omit<Props, "recommended" | "selected">) {
+  const indexAt = ({ clientX, currentTarget }: PointerEvent | React.MouseEvent) => {
+    const { left, width } = currentTarget.getBoundingClientRect();
+    const mile = ((clientX - left) / width) * route.miles;
+    const next = route.checkpoints.findIndex((mark) => mark.mile >= mile);
+    if (next < 1) return next < 0 ? route.checkpoints.length - 1 : 0;
+    const [before, after] = [route.checkpoints[next - 1]!, route.checkpoints[next]!];
+    return mile - before.mile < after.mile - mile ? next - 1 : next;
+  };
   const runs: { risk: Risk; miles: number }[] = [];
   for (const { risk, covers_miles } of route.checkpoints) {
     const last = runs.at(-1);
@@ -66,7 +82,14 @@ function RiskStrip({ route }: { route: Route }) {
     else runs.push({ risk, miles: covers_miles });
   }
   return (
-    <div className="strip" aria-hidden="true">
+    <div
+      className="strip"
+      aria-hidden="true"
+      style={{ width: `${(100 * route.travel_minutes) / longest}%` }}
+      onPointerMove={(event) => onPeek(route.checkpoints[indexAt(event)]!)}
+      onPointerLeave={() => onPeek(null)}
+      onClick={(event) => onSelect(route.id, indexAt(event))}
+    >
       {runs.map((run, i) => (
         <span
           key={i}

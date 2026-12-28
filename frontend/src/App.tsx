@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import type { TripRequest } from "./api";
+import type { Checkpoint, Place, TripRequest } from "./api";
 import { CheckpointTable } from "./components/CheckpointTable";
 import { Forecast } from "./components/Forecast";
 import { RouteCard } from "./components/RouteCard";
@@ -7,6 +7,7 @@ import { ThemeButton } from "./components/ThemeButton";
 import { TripForm } from "./components/TripForm";
 import { TripSummary } from "./components/TripSummary";
 import { Verdict } from "./components/Verdict";
+import { shortPlace } from "./format";
 import type { Theme, TripMap } from "./map/tripMap";
 import { fromLink, toLink } from "./tripLink";
 import { usePlanner } from "./usePlanner";
@@ -22,12 +23,13 @@ const MapView = lazy(() =>
 const focusWhenShown = (button: HTMLElement | null) => button?.focus();
 
 export function App() {
-  const { plan, heatmap, submit, loadHeatmap } = usePlanner();
   // index.html picks the first theme before the page is drawn.
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme as Theme);
   const [chosen, setChosen] = useState<{ routeId: string; checkpoint: number | null } | null>(null);
   const [editing, setEditing] = useState(false);
   const [request, setRequest] = useState(() => fromLink(window.location.search));
+  const { plan, heatmap, submit, loadHeatmap } = usePlanner(request !== null);
+  const [places, setPlaces] = useState<Place[]>(() => (request ? [request.origin, request.destination] : []));
   const [map, setMap] = useState<TripMap | null>(null);
   const results = useRef<HTMLHeadingElement>(null);
   const stage = useRef<HTMLElement>(null);
@@ -38,6 +40,8 @@ export function App() {
     chosen ? route.id === chosen.routeId : route.rank === 1,
   );
   const checkpoint = chosen?.checkpoint ?? null;
+  // Everything the answer will need has its room already, so nothing jumps when it arrives.
+  const waiting = plan.status === "loading" && !editing;
 
   useEffect(() => {
     if (data) results.current?.focus();
@@ -58,6 +62,7 @@ export function App() {
 
   const planTrip = (trip: TripRequest) => {
     setRequest(trip);
+    setPlaces([trip.origin, trip.destination]);
     setChosen(null);
     setEditing(false);
     window.history.pushState(null, "", toLink(trip));
@@ -65,12 +70,16 @@ export function App() {
   };
   const select = (routeId: string, index: number | null = null) =>
     setChosen({ routeId, checkpoint: index });
+  const peek = (at: Checkpoint | null) => map?.peek(at);
 
   return (
     <main className="app">
       <div className="answer">
         <header className="masthead">
-          <h1>Weather-aware truck routing</h1>
+          <h1>
+            <img src="/favicon.svg" alt="" width="28" height="28" />
+            Weather-aware truck routing
+          </h1>
           <ThemeButton theme={theme} onChange={setTheme} />
         </header>
 
@@ -89,16 +98,16 @@ export function App() {
         )}
         {data && !editing ? (
           <TripSummary trip={data.trip} onEdit={() => setEditing(true)} />
+        ) : waiting ? (
+          <Progress trip={request!} waitSeconds={plan.waitSeconds} onEdit={() => setEditing(true)} />
         ) : (
           <TripForm
-            busy={plan.status === "loading"}
             error={plan.status === "failed" ? plan.error : null}
             initial={request}
+            onPlaces={setPlaces}
             onSubmit={planTrip}
           />
         )}
-
-        {plan.status === "loading" && <Progress waitSeconds={plan.waitSeconds} />}
 
         {data && (
           <section aria-labelledby="results-heading">
@@ -107,17 +116,6 @@ export function App() {
               {data.trip.destination.label}
             </h2>
             <Verdict plan={data} onLater={(departure) => planTrip({ ...request!, departure })} />
-            <div className="cards">
-              {data.routes.map((route) => (
-                <RouteCard
-                  key={route.id}
-                  route={route}
-                  recommended={route.id === data.recommendation.route_id}
-                  selected={route === selected}
-                  onSelect={select}
-                />
-              ))}
-            </div>
           </section>
         )}
       </div>
@@ -128,6 +126,7 @@ export function App() {
             map={map}
             onMap={setMap}
             theme={theme}
+            places={places}
             plan={data}
             heatmap={heatmap.status === "ready" ? heatmap.data : null}
             route={selected}
@@ -136,9 +135,39 @@ export function App() {
           />
         </Suspense>
         {data && (
-          <Forecast plan={data} heatmap={heatmap} map={map} onRetry={() => loadHeatmap(data)} />
+          <Forecast
+            plan={data}
+            route={selected!}
+            heatmap={heatmap}
+            map={map}
+            onRetry={() => loadHeatmap(data)}
+          />
         )}
+        {waiting && <div className="forecast forecast-waiting" aria-hidden="true" />}
       </section>
+
+      {waiting && (
+        <div className="cards" aria-hidden="true">
+          {["A", "B", "C"].map((id) => (
+            <div key={id} className="card card-waiting" />
+          ))}
+        </div>
+      )}
+      {data && (
+        <div className="cards">
+          {data.routes.map((route) => (
+            <RouteCard
+              key={route.id}
+              route={route}
+              recommended={route.id === data.recommendation.route_id}
+              selected={route === selected}
+              longest={Math.max(...data.routes.map(({ travel_minutes }) => travel_minutes))}
+              onSelect={select}
+              onPeek={peek}
+            />
+          ))}
+        </div>
+      )}
 
       {data && selected && (
         <div className="details">
@@ -151,6 +180,7 @@ export function App() {
             route={selected}
             interval={data.trip.interval_miles}
             activeIndex={checkpoint}
+            onPeek={peek}
             onSelect={(index) => {
               select(selected.id, index);
               // On a phone the map is above the table, so bring it back into view.
@@ -163,18 +193,36 @@ export function App() {
   );
 }
 
-function Progress({ waitSeconds }: { waitSeconds?: number }) {
+interface ProgressProps {
+  trip: TripRequest;
+  waitSeconds?: number;
+  onEdit(): void;
+}
+
+/** While the services answer: the trip, what is going on, and a way back to the form. */
+function Progress({ trip, waitSeconds, onEdit }: ProgressProps) {
   return (
-    <div className="progress" role="status">
-      <div className="progress-bar" />
-      {waitSeconds === undefined ? (
-        <p>
-          Finding three routes, then checking the weather for each checkpoint's arrival time. A
-          long trip can take half a minute.
+    <div className="waiting">
+      <div className="trip-summary">
+        <p className="trip-places">
+          {shortPlace(trip.origin.label)} <span aria-label="to">→</span>{" "}
+          {shortPlace(trip.destination.label)}
         </p>
-      ) : (
-        <p>A service this page needs is busy. Trying again in {waitSeconds} s.</p>
-      )}
+        <button type="button" className="secondary" onClick={onEdit}>
+          Edit trip
+        </button>
+      </div>
+      <div className="progress" role="status">
+        <div className="progress-bar" />
+        {waitSeconds === undefined ? (
+          <p>
+            Finding three routes, then the weather at each checkpoint for the hour the truck gets
+            there. A new trip takes 4 to 10 seconds, a very long one up to 30.
+          </p>
+        ) : (
+          <p>A service this page needs is busy. Trying again in {waitSeconds} s.</p>
+        )}
+      </div>
     </div>
   );
 }

@@ -146,17 +146,24 @@ export const forgetAnswers = () => kept.clear();
 
 export const fetchPlan = (trip: TripRequest) => askOnce<Plan>(`plan${toLink(trip)}`);
 
-/** Asks for the places and the exact moment the plan settled on, so both views agree. */
-export const fetchHeatmap = ({ departure, ...trip }: Plan["trip"]) =>
-  askOnce<Heatmap>(
-    `heatmap${toLink({ ...trip, departure: new Date(departure.at * 1000).toISOString() })}`,
-  );
+/** The weather around the routes does not depend on the checkpoints or on the driver's rests. */
+export const fetchHeatmap = (trip: TripRequest) =>
+  askOnce<Heatmap>(`heatmap${toLink({ ...trip, interval_miles: 25, solo_driver: true })}`);
 
-/** Work out a trip while its form is still open, so the answer is there when it is asked for. */
-export const prepare = (trip: TripRequest) =>
-  void fetchPlan(trip)
-    .then((plan) => fetchHeatmap(plan.trip))
-    .catch(() => {}); // the person has not asked yet: pressing the button asks again
+/**
+ * The heatmap that belongs to a plan. It was asked for together with the plan; only when "now"
+ * passed a full hour between the two does it start at another hour, and is asked for again.
+ */
+export async function heatmapFor({ trip: { departure } }: Plan, trip: TripRequest) {
+  const early = await fetchHeatmap(trip);
+  if (early.times[0]!.at === Math.floor(departure.at / 3600) * 3600) return early;
+  return fetchHeatmap({ ...trip, departure: new Date(departure.at * 1000).toISOString() });
+}
+
+/** Ask for a trip ahead of time. A failure stays quiet: whoever needs the answer asks again. */
+export function prepare(trip: TripRequest) {
+  for (const answer of [fetchPlan(trip), fetchHeatmap(trip)]) answer.catch(() => {});
+}
 
 export const searchPlaces = (text: string, signal: AbortSignal) =>
   call<{ places: Required<Place>[] }>(`places?q=${encodeURIComponent(text)}`, signal);

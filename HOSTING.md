@@ -24,7 +24,7 @@ flowchart LR
 | [Render](render.yaml), 0.1 CPU, 512 MB | 750 hours a month | Stops until next month |
 | Upstash Redis, 250 MB | 500,000 commands a month | The app goes on without Redis |
 
-- Render sleeps after 15 quiet minutes. The timer wakes it every 10 minutes, 20 hours a day: about 620 of the 750 hours. From 04:00 to 08:00 UTC the first new trip can take a minute longer.
+- Render sleeps after 15 quiet minutes. The timer wakes it every 10 minutes, from January only from 13:00 to 24:00 UTC so that the free hours last. Outside that time the first new trip can take a minute longer.
 - Render's outgoing address is shared, and others use up Open-Meteo's daily allowance for it. Weather and place lookups therefore go out through the Worker.
 - Only Cloudflare can reach the API: both know `EDGE_KEY`.
 

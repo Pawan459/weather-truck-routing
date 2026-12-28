@@ -1,5 +1,5 @@
 import type { Plan } from "../api";
-import { fullTime } from "../format";
+import { dayClock, duration, fullTime } from "../format";
 import { RiskIcon } from "./RiskIcon";
 
 /** The answer first: which route to take and the one reason it won, or a plain "do not go". */
@@ -12,6 +12,10 @@ export function Verdict({ plan, onLater }: { plan: Plan; onLater: (departure: st
         <h3 className="verdict-title">
           Take Route {winner.id}, {winner.name}
         </h3>
+        <p className="verdict-arrival">
+          Arrives {dayClock(winner.arrival)} {winner.arrival.zone}, after{" "}
+          {duration(winner.travel_minutes)}
+        </p>
         <p>{reason}</p>
       </div>
     );

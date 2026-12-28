@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import type { Condition, Reading, Route } from "../api";
+import type { Checkpoint, Condition, Reading, Route } from "../api";
 import { amount, clock, dayClock, duration } from "../format";
 import { RISK_NAMES } from "../risk";
 import { RiskIcon, RiskLabel } from "./RiskIcon";
@@ -9,10 +9,11 @@ interface Props {
   interval: number;
   activeIndex: number | null;
   onSelect(index: number): void;
+  onPeek(checkpoint: Checkpoint | null): void;
 }
 
 /** Everything the map shows about a route, as a table. It is also the keyboard way in. */
-export function CheckpointTable({ route, interval, activeIndex, onSelect }: Props) {
+export function CheckpointTable({ route, interval, activeIndex, onSelect, onPeek }: Props) {
   return (
     <div className="checkpoints">
       <h3 id="checkpoints-heading">Checkpoints on Route {route.id}</h3>
@@ -50,7 +51,11 @@ export function CheckpointTable({ route, interval, activeIndex, onSelect }: Prop
                       </td>
                     </tr>
                   ))}
-                  <tr data-active={index === activeIndex}>
+                  <tr
+                    data-active={index === activeIndex}
+                    onPointerEnter={() => onPeek(checkpoint)}
+                    onPointerLeave={() => onPeek(null)}
+                  >
                     <th scope="row">
                       <button
                         type="button"

@@ -22,13 +22,14 @@ const EXAMPLES: [Place, Place][] = [
 const PAUSE_MS = 700; // a pause in typing the load, as every weight asks the routing service again
 
 interface Props {
-  busy: boolean;
   error: ApiError | null;
   initial: TripRequest | null;
+  /** Called as places are typed and picked, so the map can show them at once. */
+  onPlaces(places: Place[]): void;
   onSubmit(trip: TripRequest): void;
 }
 
-export function TripForm({ busy, error, initial, onSubmit }: Props) {
+export function TripForm({ error, initial, onPlaces, onSubmit }: Props) {
   const loadId = useId();
   const [origin, setOrigin] = useState<Place>(initial?.origin ?? { label: "" });
   const [destination, setDestination] = useState<Place>(initial?.destination ?? { label: "" });
@@ -57,6 +58,8 @@ export function TripForm({ busy, error, initial, onSubmit }: Props) {
     return () => clearTimeout(timer);
   }, [nextKey]);
 
+  useEffect(() => onPlaces([origin, destination]), [onPlaces, origin, destination]);
+
   const problem = (field: string) => (error?.field === field ? error.message : null);
   const knownField = ["origin", "destination", "departure", "load_lb"].includes(error?.field ?? "");
 
@@ -68,6 +71,30 @@ export function TripForm({ busy, error, initial, onSubmit }: Props) {
         onSubmit(next);
       }}
     >
+      {!initial && (
+        <div className="examples">
+          <p id={`${loadId}-examples`}>See it on a trip that starts now, or enter your own.</p>
+          <ul aria-labelledby={`${loadId}-examples`}>
+            {EXAMPLES.map(([from, to]) => (
+              <li key={from.label}>
+                <button
+                  type="button"
+                  className="example"
+                  onPointerEnter={() => onPlaces([from, to])}
+                  onPointerLeave={() => onPlaces([origin, destination])}
+                  onClick={() => {
+                    setOrigin(from);
+                    setDestination(to);
+                    onSubmit(trip(from, to));
+                  }}
+                >
+                  {shortPlace(from.label)} <span aria-label="to">→</span> {shortPlace(to.label)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <PlaceInput
         label="Origin"
         value={origin}
@@ -81,50 +108,52 @@ export function TripForm({ busy, error, initial, onSubmit }: Props) {
         onChange={setDestination}
       />
 
-      <fieldset className="field">
-        <legend>Departure</legend>
-        <Choices
-          options={[[true, "Now"], [false, "Later"]]}
-          value={leaveNow}
-          onChange={setLeaveNow}
-        />
-        {!leaveNow && (
-          <input
-            type="datetime-local"
-            aria-label="Departure date and time, local to the origin"
-            aria-invalid={Boolean(problem("departure"))}
-            required
-            value={departure}
-            onChange={(event) => setDeparture(event.target.value)}
+      <div className="field-pair">
+        <fieldset className="field">
+          <legend>Departure</legend>
+          <Choices
+            options={[[true, "Now"], [false, "Later"]]}
+            value={leaveNow}
+            onChange={setLeaveNow}
           />
-        )}
-        {problem("departure") ? (
-          <p className="error">{problem("departure")}</p>
-        ) : (
-          !leaveNow && <p className="hint">Local time at the origin, up to 10 days ahead.</p>
-        )}
-      </fieldset>
+          {!leaveNow && (
+            <input
+              type="datetime-local"
+              aria-label="Departure date and time, local to the origin"
+              aria-invalid={Boolean(problem("departure"))}
+              required
+              value={departure}
+              onChange={(event) => setDeparture(event.target.value)}
+            />
+          )}
+          {problem("departure") ? (
+            <p className="error">{problem("departure")}</p>
+          ) : (
+            !leaveNow && <p className="hint">Local time at the origin, up to 10 days ahead.</p>
+          )}
+        </fieldset>
 
-      <div className="field">
-        <label htmlFor={loadId}>Load weight</label>
-        <div className="with-unit">
-          <input
-            id={loadId}
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={80000}
-            required
-            value={load}
-            aria-invalid={Boolean(problem("load_lb"))}
-            aria-describedby={`${loadId}-hint`}
-            onChange={(event) => setLoad(event.target.value)}
-          />
-          <span aria-hidden="true">lb</span>
+        <div className="field">
+          <label htmlFor={loadId}>Load weight</label>
+          <div className="with-unit">
+            <input
+              id={loadId}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={80000}
+              required
+              value={load}
+              aria-invalid={Boolean(problem("load_lb"))}
+              aria-describedby={`${loadId}-hint`}
+              onChange={(event) => setLoad(event.target.value)}
+            />
+            <span aria-hidden="true">lb</span>
+          </div>
+          <p id={`${loadId}-hint`} className={problem("load_lb") ? "error" : "hint"}>
+            {problem("load_lb") ?? "Wind limits tighten over 30,000 lb and again over 40,000 lb."}
+          </p>
         </div>
-        <p id={`${loadId}-hint`} className={problem("load_lb") ? "error" : "hint"}>
-          {problem("load_lb") ?? "Wind limits tighten over 30,000 lb and again over 40,000 lb."}
-        </p>
       </div>
 
       <fieldset className="field">
@@ -150,32 +179,9 @@ export function TripForm({ busy, error, initial, onSubmit }: Props) {
           {error.message}
         </p>
       )}
-      <button type="submit" className="primary" disabled={busy}>
-        {busy ? "Comparing routes" : "Compare routes"}
+      <button type="submit" className="primary">
+        Compare routes
       </button>
-
-      {!initial && (
-        <div className="examples">
-          <p>Or try one of these trips:</p>
-          <ul>
-            {EXAMPLES.map(([from, to]) => (
-              <li key={from.label}>
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => {
-                    setOrigin(from);
-                    setDestination(to);
-                    onSubmit(trip(from, to));
-                  }}
-                >
-                  {shortPlace(from.label)} to {shortPlace(to.label)}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </form>
   );
 }

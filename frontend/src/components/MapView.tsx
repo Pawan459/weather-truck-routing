@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Heatmap, Plan, Route } from "../api";
+import type { Heatmap, Place, Plan, Route } from "../api";
 import { type Theme, TripMap } from "../map/tripMap";
 import { CheckpointPopup } from "./CheckpointPopup";
 
@@ -8,6 +8,8 @@ interface Props {
   map: TripMap | null;
   onMap(map: TripMap | null): void;
   theme: Theme;
+  /** What is picked in the form, shown until there is a plan. */
+  places: Place[];
   plan: Plan | null;
   heatmap: Heatmap | null;
   route: Route | undefined;
@@ -17,7 +19,7 @@ interface Props {
 
 /** Keeps the MapLibre map in step with React state. The map itself never re-renders. */
 export default function MapView(props: Props) {
-  const { map, onMap, theme, plan, heatmap, route, checkpoint, onSelect } = props;
+  const { map, onMap, theme, places, plan, heatmap, route, checkpoint, onSelect } = props;
   const container = useRef<HTMLDivElement>(null);
   const [popup] = useState(() => document.createElement("div"));
   const [supported] = useState(hasWebGL2);
@@ -36,6 +38,7 @@ export default function MapView(props: Props) {
 
   useEffect(() => map?.setTheme(theme), [map, theme]);
   useEffect(() => map?.showPlan(plan), [map, plan]);
+  useEffect(() => map?.showPlaces(places), [map, places]);
   useEffect(() => map?.showHeatmap(heatmap), [map, heatmap]);
   useEffect(() => map?.selectRoute(route), [map, route]);
 
