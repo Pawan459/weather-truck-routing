@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 326" width="760" height="326" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<title id="t">Time to answer, each step ten times the one before</title>
+<desc id="d">Found in memory (inside the process): 6 µs; Found in Redis (inside the process): 55 µs; Asked again, over HTTP (one connection, median): 0.08 ms; Asked again, before (Django worked it out again): 19 ms; A new trip (free routing services, 1 a second): 4 to 10 s</desc>
+<rect width="760" height="326" rx="10" fill="#ffffff"/>
+<text x="24.0" y="34.0" font-size="18" fill="#14202b" text-anchor="start" font-weight="700">Time to answer, each step ten times the one before</text>
+<line x1="262.0" x2="262.0" y1="56" y2="290" stroke="#d5dce2" />
+<text x="262.0" y="308.0" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">1 µs</text>
+<line x1="322.8" x2="322.8" y1="56" y2="290" stroke="#d5dce2" />
+<text x="322.8" y="308.0" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">10 µs</text>
+<line x1="383.7" x2="383.7" y1="56" y2="290" stroke="#d5dce2" />
+<text x="383.7" y="308.0" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">0.1 ms</text>
+<line x1="444.5" x2="444.5" y1="56" y2="290" stroke="#14202b" stroke-dasharray='4 4'/>
+<text x="444.5" y="308.0" font-size="12" fill="#14202b" text-anchor="middle" font-weight="700">1 ms</text>
+<line x1="505.3" x2="505.3" y1="56" y2="290" stroke="#d5dce2" />
+<text x="505.3" y="308.0" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">10 ms</text>
+<line x1="566.2" x2="566.2" y1="56" y2="290" stroke="#d5dce2" />
+<text x="566.2" y="308.0" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">0.1 s</text>
+<line x1="627.0" x2="627.0" y1="56" y2="290" stroke="#d5dce2" />
+<text x="627.0" y="308.0" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">1 s</text>
+<line x1="687.8" x2="687.8" y1="56" y2="290" stroke="#d5dce2" />
+<text x="687.8" y="308.0" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">10 s</text>
+<text x="24.0" y="80.0" font-size="14" fill="#14202b" text-anchor="start" font-weight="600">Found in memory</text>
+<text x="24.0" y="97.0" font-size="12" fill="#55636f" text-anchor="start" font-weight="400">inside the process</text>
+<line x1="262" x2="309.3" y1="82" y2="82" stroke="#257de0" stroke-width="2"/>
+<circle cx="309.3" cy="82" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<rect x="321.3" y="71" width="40" height="22" fill="#ffffff"/>
+<text x="325.3" y="87.0" font-size="14" fill="#14202b" text-anchor="start" font-weight="700">6 µs</text>
+<text x="24.0" y="124.0" font-size="14" fill="#14202b" text-anchor="start" font-weight="600">Found in Redis</text>
+<text x="24.0" y="141.0" font-size="12" fill="#55636f" text-anchor="start" font-weight="400">inside the process</text>
+<line x1="262" x2="367.9" y1="126" y2="126" stroke="#257de0" stroke-width="2"/>
+<circle cx="367.9" cy="126" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<rect x="379.9" y="115" width="48" height="22" fill="#ffffff"/>
+<text x="383.9" y="131.0" font-size="14" fill="#14202b" text-anchor="start" font-weight="700">55 µs</text>
+<text x="24.0" y="168.0" font-size="14" fill="#14202b" text-anchor="start" font-weight="600">Asked again, over HTTP</text>
+<text x="24.0" y="185.0" font-size="12" fill="#55636f" text-anchor="start" font-weight="400">one connection, median</text>
+<line x1="262" x2="377.8" y1="170" y2="170" stroke="#257de0" stroke-width="2"/>
+<circle cx="377.8" cy="170" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<rect x="389.8" y="159" width="64" height="22" fill="#ffffff"/>
+<text x="393.8" y="175.0" font-size="14" fill="#14202b" text-anchor="start" font-weight="700">0.08 ms</text>
+<text x="24.0" y="212.0" font-size="14" fill="#14202b" text-anchor="start" font-weight="600">Asked again, before</text>
+<text x="24.0" y="229.0" font-size="12" fill="#55636f" text-anchor="start" font-weight="400">Django worked it out again</text>
+<line x1="262" x2="522.3" y1="214" y2="214" stroke="#9aa7b2" stroke-width="2"/>
+<circle cx="522.3" cy="214" r="7" fill="#9aa7b2" stroke="#ffffff" stroke-width="2"/>
+<rect x="534.3" y="203" width="48" height="22" fill="#ffffff"/>
+<text x="538.3" y="219.0" font-size="14" fill="#14202b" text-anchor="start" font-weight="700">19 ms</text>
+<text x="24.0" y="256.0" font-size="14" fill="#14202b" text-anchor="start" font-weight="600">A new trip</text>
+<text x="24.0" y="273.0" font-size="12" fill="#55636f" text-anchor="start" font-weight="400">free routing services, 1 a second</text>
+<line x1="262" x2="683.8" y1="258" y2="258" stroke="#9aa7b2" stroke-width="2"/>
+<circle cx="683.8" cy="258" r="7" fill="#9aa7b2" stroke="#ffffff" stroke-width="2"/>
+<rect x="589.8" y="247" width="80" height="22" fill="#ffffff"/>
+<text x="667.8" y="263.0" font-size="14" fill="#14202b" text-anchor="end" font-weight="700">4 to 10 s</text>
+</svg>

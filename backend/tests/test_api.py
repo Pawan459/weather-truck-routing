@@ -222,7 +222,8 @@ def test_slow_trips_leave_threads_for_everything_else(monkeypatch):
     assert health.status_code == 200
 
 
-def test_the_same_trip_asked_twice_at_once_is_worked_out_once(recording, monkeypatch):
+@pytest.mark.parametrize("change", [{}, {"driver": "team"}])
+def test_trips_asked_at_once_share_one_route_search(recording, monkeypatch, change):
     calls = []
 
     def slow_routes(*trip):
@@ -233,7 +234,7 @@ def test_the_same_trip_asked_twice_at_once_is_worked_out_once(recording, monkeyp
     find_routes = routing._find_routes
     monkeypatch.setattr(routing, "_find_routes", slow_routes)
     with ThreadPoolExecutor() as pool:
-        answers = list(pool.map(ask, ["plan", "plan"]))
+        answers = list(pool.map(lambda trip: ask("plan", **trip), [{}, change]))
     assert [answer.status_code for answer in answers] == [200, 200]
     assert len(calls) == 1
 

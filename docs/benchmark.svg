@@ -1,45 +1,55 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 296" width="760" height="296" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
-<title id="t">Where the first plan's time goes</title>
-<desc id="d">Stacked bars for three trips. Most of the time is waiting for the free routing services. The numbers are in the table below the chart.</desc>
+<title id="t">A trip nobody asked before: where the time goes</title>
+<desc id="d">Stacked bars. Medford to Redding, 150 miles: 8.6 seconds, of which routing 4.0, pause 3.7, weather 0.8, own code 0.1. Denver to Salt Lake City, 526 miles: 4.0 seconds, of which routing 2.7, pause 0.9, weather 0.3, own code 0.1. Chicago to Dallas, 961 miles: 10.2 seconds, of which routing 7.1, pause 1.8, weather 1.0, own code 0.2.</desc>
 <rect width="760" height="296" rx="10" fill="#ffffff"/>
-<text x="24" y="34" font-size="18" fill="#14202b" text-anchor="start" font-weight="700">Where the first plan's time goes</text>
+<text x="24.0" y="34.0" font-size="18" fill="#14202b" text-anchor="start" font-weight="700">A trip nobody asked before: where the time goes</text>
 <rect x="24" y="49" width="12" height="12" rx="3" fill="#257de0"/>
-<text x="44" y="60" font-size="13" fill="#55636f" text-anchor="start" font-weight="400">Routing services answering</text>
+<text x="44.0" y="60.0" font-size="13" fill="#55636f" text-anchor="start" font-weight="400">Routing services answering</text>
 <rect x="354" y="49" width="12" height="12" rx="3" fill="#f47230"/>
-<text x="374" y="60" font-size="13" fill="#55636f" text-anchor="start" font-weight="400">Required pause, one request a second</text>
+<text x="374.0" y="60.0" font-size="13" fill="#55636f" text-anchor="start" font-weight="400">Required pause, one request a second</text>
 <rect x="24" y="73" width="12" height="12" rx="3" fill="#00b894"/>
-<text x="44" y="84" font-size="13" fill="#55636f" text-anchor="start" font-weight="400">Weather service answering</text>
-<rect x="354" y="73" width="12" height="12" rx="3" fill="#f2a600"/>
-<text x="374" y="84" font-size="13" fill="#55636f" text-anchor="start" font-weight="400">This app's own code</text>
+<text x="44.0" y="84.0" font-size="13" fill="#55636f" text-anchor="start" font-weight="400">Weather service answering</text>
+<rect x="354" y="73" width="12" height="12" rx="3" fill="#14202b"/>
+<text x="374.0" y="84.0" font-size="13" fill="#55636f" text-anchor="start" font-weight="400">This app's own code</text>
 <line x1="210" x2="210" y1="106" y2="262" stroke="#d5dce2"/>
-<text x="210" y="280" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">0 s</text>
-<line x1="327" x2="327" y1="106" y2="262" stroke="#d5dce2"/>
-<text x="327" y="280" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">3 s</text>
-<line x1="444" x2="444" y1="106" y2="262" stroke="#d5dce2"/>
-<text x="444" y="280" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">6 s</text>
-<line x1="561" x2="561" y1="106" y2="262" stroke="#d5dce2"/>
-<text x="561" y="280" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">9 s</text>
-<line x1="678" x2="678" y1="106" y2="262" stroke="#d5dce2"/>
-<text x="678" y="280" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">12 s</text>
-<text x="24" y="127" font-size="14" fill="#14202b" text-anchor="start" font-weight="600">Medford to Redding</text>
-<text x="24" y="144" font-size="12" fill="#55636f" text-anchor="start" font-weight="400">150 miles</text>
-<rect x="210" y="118" width="142.3" height="24" fill="#257de0"/>
-<rect x="354.3" y="118" width="154" height="24" fill="#f47230"/>
-<rect x="510.3" y="118" width="25.3" height="24" fill="#00b894"/>
-<path d="M537.6 118h5.7a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-5.7z" fill="#f2a600"/>
-<text x="557.3" y="135" font-size="14" fill="#14202b" text-anchor="start" font-weight="700">8.7 s</text>
-<text x="24" y="177" font-size="14" fill="#14202b" text-anchor="start" font-weight="600">Denver to Salt Lake City</text>
-<text x="24" y="194" font-size="12" fill="#55636f" text-anchor="start" font-weight="400">526 miles</text>
-<rect x="210" y="168" width="107.2" height="24" fill="#257de0"/>
-<rect x="319.2" y="168" width="25.3" height="24" fill="#f47230"/>
-<rect x="346.5" y="168" width="37" height="24" fill="#00b894"/>
-<path d="M385.5 168h64.2a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-64.2z" fill="#f2a600"/>
-<text x="463.7" y="185" font-size="14" fill="#14202b" text-anchor="start" font-weight="700">6.2 s</text>
-<text x="24" y="227" font-size="14" fill="#14202b" text-anchor="start" font-weight="600">Chicago to Dallas</text>
-<text x="24" y="244" font-size="12" fill="#55636f" text-anchor="start" font-weight="400">961 miles</text>
-<rect x="210" y="218" width="208.6" height="24" fill="#257de0"/>
-<rect x="420.6" y="218" width="68.2" height="24" fill="#f47230"/>
-<rect x="490.8" y="218" width="44.8" height="24" fill="#00b894"/>
-<path d="M537.6 218h138.3a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-138.3z" fill="#f2a600"/>
-<text x="689.9" y="235" font-size="14" fill="#14202b" text-anchor="start" font-weight="700">12.0 s</text>
+<text x="210.0" y="280.0" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">0 s</text>
+<line x1="302" x2="302" y1="106" y2="262" stroke="#d5dce2"/>
+<text x="302.0" y="280.0" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">2 s</text>
+<line x1="394" x2="394" y1="106" y2="262" stroke="#d5dce2"/>
+<text x="394.0" y="280.0" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">4 s</text>
+<line x1="486" x2="486" y1="106" y2="262" stroke="#d5dce2"/>
+<text x="486.0" y="280.0" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">6 s</text>
+<line x1="578" x2="578" y1="106" y2="262" stroke="#d5dce2"/>
+<text x="578.0" y="280.0" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">8 s</text>
+<line x1="670" x2="670" y1="106" y2="262" stroke="#d5dce2"/>
+<text x="670.0" y="280.0" font-size="12" fill="#55636f" text-anchor="middle" font-weight="400">10 s</text>
+<text x="24.0" y="127.0" font-size="14" fill="#14202b" text-anchor="start" font-weight="600">Medford to Redding</text>
+<text x="24.0" y="144.0" font-size="12" fill="#55636f" text-anchor="start" font-weight="400">150 miles</text>
+<rect x="210.0" y="118" width="182.0" height="24" rx="2" fill="#257de0"/>
+<text x="301.0" y="135.0" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="650">4.0 s</text>
+<rect x="394.0" y="118" width="168.2" height="24" rx="2" fill="#f47230"/>
+<text x="478.1" y="135.0" font-size="13" fill="#14202b" text-anchor="middle" font-weight="650">3.7 s</text>
+<rect x="564.2" y="118" width="34.8" height="24" rx="2" fill="#00b894"/>
+<text x="581.6" y="135.0" font-size="13" fill="#14202b" text-anchor="middle" font-weight="650">0.8 s</text>
+<rect x="601.0" y="118" width="3.0" height="24" rx="2" fill="#14202b"/>
+<text x="615.6" y="135.0" font-size="14" fill="#14202b" text-anchor="start" font-weight="700">8.6 s</text>
+<text x="24.0" y="177.0" font-size="14" fill="#14202b" text-anchor="start" font-weight="600">Denver to Salt Lake City</text>
+<text x="24.0" y="194.0" font-size="12" fill="#55636f" text-anchor="start" font-weight="400">526 miles</text>
+<rect x="210.0" y="168" width="122.2" height="24" rx="2" fill="#257de0"/>
+<text x="271.1" y="185.0" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="650">2.7 s</text>
+<rect x="334.2" y="168" width="39.4" height="24" rx="2" fill="#f47230"/>
+<text x="353.9" y="185.0" font-size="13" fill="#14202b" text-anchor="middle" font-weight="650">0.9 s</text>
+<rect x="375.6" y="168" width="11.8" height="24" rx="2" fill="#00b894"/>
+<rect x="389.4" y="168" width="3.0" height="24" rx="2" fill="#14202b"/>
+<text x="404.0" y="185.0" font-size="14" fill="#14202b" text-anchor="start" font-weight="700">4.0 s</text>
+<text x="24.0" y="227.0" font-size="14" fill="#14202b" text-anchor="start" font-weight="600">Chicago to Dallas</text>
+<text x="24.0" y="244.0" font-size="12" fill="#55636f" text-anchor="start" font-weight="400">961 miles</text>
+<rect x="210.0" y="218" width="324.6" height="24" rx="2" fill="#257de0"/>
+<text x="372.3" y="235.0" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="650">7.1 s</text>
+<rect x="536.6" y="218" width="80.8" height="24" rx="2" fill="#f47230"/>
+<text x="577.0" y="235.0" font-size="13" fill="#14202b" text-anchor="middle" font-weight="650">1.8 s</text>
+<rect x="619.4" y="218" width="44.0" height="24" rx="2" fill="#00b894"/>
+<text x="641.4" y="235.0" font-size="13" fill="#14202b" text-anchor="middle" font-weight="650">1.0 s</text>
+<rect x="665.4" y="218" width="7.2" height="24" rx="2" fill="#14202b"/>
+<text x="684.6" y="235.0" font-size="14" fill="#14202b" text-anchor="start" font-weight="700">10.2 s</text>
 </svg>

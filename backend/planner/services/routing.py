@@ -12,6 +12,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from itertools import accumulate, pairwise
 from operator import attrgetter
+from threading import Lock
+from weakref import WeakValueDictionary
 
 from django.core.cache import caches
 
@@ -46,6 +48,7 @@ TRUCK_TOP_SPEED_KPH = 105  # 65 mph, a common fleet limit
 CACHE_SECONDS = 7 * 24 * 3600  # roads change slowly
 UNSETTLED_SECONDS = 5 * 60  # long enough for the heatmap that follows the plan
 cache = caches["routes"]
+_searches: WeakValueDictionary[str, Lock] = WeakValueDictionary()
 FASTEST_FIRST = attrgetter("driving_seconds")
 
 
@@ -60,9 +63,12 @@ class RouteSet:
 def find_routes(origin: Point, destination: Point, load_lb: float) -> RouteSet:
     gross_tonnes = round((EMPTY_TRUCK_LB + load_lb) / LB_PER_TONNE)
     key = f"routes:{origin}:{destination}:{gross_tonnes}".replace(" ", "")
-    if (found := cache.get(key)) is None:
-        found = _find_routes(origin, destination, gross_tonnes)
-        cache.set(key, found, CACHE_SECONDS if found.settled else UNSETTLED_SECONDS)
+    # A trip that is still being edited comes in with one departure after another. They share
+    # one search, because every call to the routing service costs a second.
+    with _searches.setdefault(key, Lock()):
+        if (found := cache.get(key)) is None:
+            found = _find_routes(origin, destination, gross_tonnes)
+            cache.set(key, found, CACHE_SECONDS if found.settled else UNSETTLED_SECONDS)
     return found
 
 

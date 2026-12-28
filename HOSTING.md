@@ -1,52 +1,45 @@
 # Hosting
 
-The app is one process. Django serves the API and the built React app on one address, so there
-is one thing to deploy and no cross-origin setup. It needs no database, keys or secrets.
+Free, without a card, so it cannot send a bill.
 
-## Options
+```mermaid
+flowchart LR
+  visitor([Visitor]) --> worker["Cloudflare Worker<br>page, kept answers"]
+  worker -- new question --> api["Render, Frankfurt<br>Django in Docker"]
+  api --> redis[("Upstash Redis<br>Frankfurt")]
+  api -- routes --> routing[(Valhalla, OSRM)]
+  api -- weather, places --> worker
+  worker -.-> meteo[(Open-Meteo, Photon)]
+```
 
-Checked against each host's own documentation on 22 December 2026.
+| Part | Free allowance | At the limit |
+| --- | --- | --- |
+| [Cloudflare Worker](edge/worker.js) | 100,000 requests a day | Refuses until midnight UTC |
+| [Render](render.yaml), 0.1 CPU, 512 MB | 750 hours a month | Stops until next month |
+| Upstash Redis, 250 MB | 500,000 commands a month | The app goes on without Redis |
 
-| | Render, free | Vercel, Hobby | Google Cloud Run |
-| --- | --- | --- | --- |
-| Fits this repository | As it is: `render.yaml` and `build.sh` | Needs work: two services and routing between them | Needs a container image |
-| Size | 0.1 CPU, 512 MB | 1 vCPU, 2 GB | You choose |
-| When idle | Sleeps after 15 minutes, then takes about a minute to wake | Starts on demand | Starts on demand |
-| Free allowance | 750 hours a month | 4 CPU hours a month | 180,000 vCPU seconds a month |
-| Cost risk | Stops at the limit | Stops at the limit | Usage above the free allowance is billed |
-| Cache of routes and weather | One process, so it is shared | Each running copy has its own | Same, unless limited to one copy |
+- Render sleeps after 15 quiet minutes. The Worker wakes it every 10 minutes, 20 hours a day: about 620 of the 750 hours. From 04:00 to 08:00 UTC the first new trip can take a minute longer.
+- Render's outgoing address is shared, and others use up Open-Meteo's daily allowance for it. Weather and place lookups therefore go out through the Worker.
+- Only the Worker can reach the API: both know `EDGE_KEY`.
 
-**Recommended: Render.** It runs this repository without changes and cannot send a bill. The one
-drawback is the slow first load after a quiet spell. Open the page a minute before showing it.
+## Deploy
 
-Not suitable: PythonAnywhere's free accounts can only reach sites on its own allowlist.
-
-## Deploy to Render
-
-1. Open <https://render.com/deploy?repo=https://github.com/Pawan459/weather-truck-routing> and sign in.
-   Render reads `render.yaml` from this repository, so nothing has to be filled in.
-2. Check that the plan is **Free** and confirm. The build takes a few minutes.
-3. When it is live, open `/api/health`, which answers `{"status":"ok"}`. Then plan a trip.
-4. Check that the visitor limit holds. This sends 31 empty trips, each with a made-up address.
-   The last answer must be 429. If it is 400, Render has changed its proxies: correct
-   `TRUSTED_PROXIES` in `backend/config/settings.py`.
+1. Render: New > Blueprint > this repository. Fill in `REDIS_URL` and `EDGE_KEY` (any long secret).
+2. Put the address Render gives into `edge/wrangler.jsonc`, then:
 
    ```sh
-   for i in $(seq 31); do curl -s -o /dev/null -w '%{http_code}\n' -X POST \
-     -H "X-Forwarded-For: 192.0.2.$i" https://YOUR-APP.onrender.com/api/plan; done | tail -1
+   (cd frontend && npm ci && npm run build)
+   cd edge && npx wrangler deploy && npx wrangler secret put EDGE_KEY
    ```
 
-Optional: set `CLIENT_ID` to the app's address, so the map services know who is calling.
+## Settings
 
-## If the weather service says it is busy
-
-Open-Meteo limits free use by address, and Render's outgoing addresses are shared by all services
-in a region. Another app may have used the allowance. The page waits and tries again when the
-limit is only for the minute. If it keeps failing, deploy to another Render region, or set
-`OPEN_METEO_URL` and `OPEN_METEO_KEY` for a paid plan.
-
-## Expected speed
-
-The [benchmarks](README.md#benchmarks) were measured on a Mac. Render's free plan has a tenth of a
-processor, so expect our own part of each plan to take longer there. The app needs about 100 MB of
-the plan's 512 MB.
+| Name | Use |
+| --- | --- |
+| `REDIS_URL` | The shared cache. Without it each process keeps its own. |
+| `EDGE_KEY`, `EDGE_URL` | The Worker's secret and address. Leave empty without a Worker. |
+| `ALLOWED_HOSTS` | Host names to answer, separated by commas. |
+| `API_RATE_LIMIT` | Requests per visitor, `120/min`. Trips also have a limit of 30 a minute. |
+| `CLIENT_ID` | How the app names itself to the free services. |
+| `OPEN_METEO_URL`, `OPEN_METEO_KEY` | For a paid Open-Meteo plan. |
+| `DEBUG` | `1` for development. |
