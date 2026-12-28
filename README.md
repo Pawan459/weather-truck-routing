@@ -50,7 +50,21 @@ Read `make_plan` in [`plan.py`](backend/planner/plan.py) first: it is this flow.
 | 16 at once | **0.13 ms** | 1.2 ms | 68,700 |
 | Before, one at a time | 19 ms | | |
 
-Measured on 28 December 2026 on an M5 Pro in low-power mode, with [oha](https://github.com/hatoo/oha) inside the Docker network. With other work keeping the Mac busy: 0.12 ms, and 99 of 100 under 0.6 ms. The way over the internet comes on top: 21 ms from India to the nearest Cloudflare city. Every answer names its source and time in the `Server-Timing` header.
+Measured on 28 December 2026 on an M5 Pro in low-power mode, with [oha](https://github.com/hatoo/oha) inside the Docker network. With other work keeping the Mac busy: 0.12 ms, and 99 of 100 under 0.6 ms. Every answer names its source and time in the `Server-Timing` header.
+
+| The hosted app, on free plans, from India | Median | Range |
+| --- | --- | --- |
+| A trip asked again (99 requests) | **22 ms** | 95 of 100 under 29 ms, slowest 44 ms |
+| The page (99 requests) | **19 ms** | 95 of 100 under 41 ms, slowest 51 ms |
+| First road of a new trip (7 trips) | **0.3 s** | 0.3 to 1.2 s |
+| Whole plan of a new trip (7 trips) | **8.1 s** | 3.5 to 10.4 s |
+
+| In the browser | Desktop | Phone, processor 4 times slower |
+| --- | --- | --- |
+| First visit, main content drawn | **0.2 s** | **1.0 s** on slow 4G |
+| Layout shift while loading | 0 | 0.008 |
+| Playing and dragging the forecast, median frame | 16.7 ms | 16.7 ms |
+| Frames over 20 ms | 0 | 0 |
 
 ![Where the first plan's time goes, for three trips. Nearly all of it is the free routing services](docs/benchmark.svg)
 
@@ -65,7 +79,7 @@ flowchart LR
 
 A question goes only as far right as it must. Each step keeps the answer: 5 minutes for "leave now", 10 for a later departure; routes stay in Redis for a week and forecasts for 30 minutes. Once both places are picked, the page plans the trip while the form is still being filled in. A new trip has its road on the map after half a second, while the truck routes and the weather are worked out. Without Redis the app works on, only slower.
 
-The slider asks the server nothing: all 49 hours are on the graphics card (724 frames of playing, median 16.7 ms, slowest 17.8 ms).
+The slider asks the server nothing: all 49 hours are on the graphics card.
 
 ## Edge cases
 
