@@ -20,7 +20,7 @@ export function usePlanner() {
 
   const loadHeatmap = useCallback(async ({ trip }: Plan) => {
     const { signal } = running.current;
-    await load(() => fetchHeatmap(trip, signal), signal, setHeatmap);
+    await load(() => fetchHeatmap(trip), signal, setHeatmap);
   }, []);
 
   const submit = useCallback(
@@ -29,7 +29,7 @@ export function usePlanner() {
       running.current = new AbortController();
       const { signal } = running.current;
       setHeatmap({ status: "idle" });
-      const found = await load(() => fetchPlan(trip, signal), signal, setPlan);
+      const found = await load(() => fetchPlan(trip), signal, setPlan);
       if (found) await loadHeatmap(found);
     },
     [loadHeatmap],

@@ -6,12 +6,14 @@ from threading import BoundedSemaphore, Lock
 from weakref import WeakValueDictionary
 from zoneinfo import ZoneInfo
 
+from django.http import QueryDict
 from rest_framework import serializers
 from rest_framework.exceptions import Throttled
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView, exception_handler
 
+from config.ready import keep_for
 from planner.domain.geometry import simplify
 from planner.domain.risk import RAIN, SNOW, WIND, Risk, wind_edges
 from planner.domain.schedule import Stop, elapsed
@@ -35,8 +37,10 @@ from planner.services.places import Place, timezone_at
 # Trips wait on slow services. At most 5 of the server's 16 threads do that at once, so the page,
 # the place search and the health check have threads left.
 _open_slots = BoundedSemaphore(5)
-_same_trip: WeakValueDictionary[bytes, Lock] = WeakValueDictionary()
+_same_trip: WeakValueDictionary[str, Lock] = WeakValueDictionary()
 
+NOW_SECONDS, LATER_SECONDS = 5 * 60, 10 * 60  # how long a finished answer is given again
+PLACES_SECONDS = 24 * 3600
 LINE_TOLERANCE_MILES = 0.03  # 50 metres, invisible at the zooms a trip is viewed at
 
 
@@ -84,21 +88,26 @@ class PlacesView(APIView):
     def get(self, request: Request) -> Response:
         text = request.query_params.get("q", "").strip()[:200]
         matches = places.search(text) if len(text) >= 2 else []
-        return Response({"places": [_place_json(place) for place in matches]})
+        headers = {"Cache-Control": keep_for(PLACES_SECONDS)} if matches else None
+        return Response({"places": [_place_json(place) for place in matches]}, headers=headers)
 
 
 class TripView(APIView):
     throttle_scope = "trip"
 
-    def post(self, request: Request) -> Response:
+    def get(self, request: Request) -> Response:
         if not _open_slots.acquire(blocking=False):
             raise Throttled(10, "Many trips are being planned right now.")
         try:
             # The same trip asked twice at once is worked out once; the second finds it cached.
-            with _same_trip.setdefault(request.body, Lock()):
-                return Response(self.answer(_read_trip(request)))
+            with _same_trip.setdefault(request.META["QUERY_STRING"], Lock()):
+                fields = _trip_fields(request.query_params)
+                answer = self.answer(_read_trip(fields))
         finally:
             _open_slots.release()
+        # "Now" moves on, so that answer holds for half as long.
+        seconds = NOW_SECONDS if fields["departure"] is None else LATER_SECONDS
+        return Response(answer, headers={"Cache-Control": keep_for(seconds)})
 
 
 class PlanView(TripView):
@@ -112,14 +121,34 @@ class HeatmapView(TripView):
 
 
 class HealthView(APIView):
-    throttle_classes = ()  # Render restarts the app when this fails
+    throttle_classes = ()  # Docker and the host ask often
 
     def get(self, request: Request) -> Response:
         return Response({"status": "ok"})
 
 
-def _read_trip(request: Request) -> Trip:
-    form = TripSerializer(data=request.data)
+def _trip_fields(query: QueryDict) -> dict:
+    """The trip in an address. The page's own links use the same names."""
+
+    def place(name: str) -> dict:
+        fields = {"label": query.get(name, "")}
+        if position := query.get(f"{name}_at"):
+            fields["lat"], _, fields["lon"] = position.partition(",")
+        return fields
+
+    leave = query.get("leave", "now")
+    fields = {
+        "origin": place("from"),
+        "destination": place("to"),
+        "departure": None if leave == "now" else leave,
+        "solo_driver": query.get("driver") != "team",
+    }
+    names = {"load": "load_lb", "every": "interval_miles"}
+    return fields | {field: query[name] for name, field in names.items() if name in query}
+
+
+def _read_trip(fields: dict) -> Trip:
+    form = TripSerializer(data=fields)
     form.is_valid(raise_exception=True)
     trip = form.validated_data
     trip["origin"] = _resolve(trip["origin"], "origin")

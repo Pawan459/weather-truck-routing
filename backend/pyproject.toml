@@ -5,9 +5,10 @@ description = "Picks the safest truck route from hourly weather, load weight and
 requires-python = ">=3.14"
 dependencies = [
     "django>=6.1.4,<6.2",
+    "granian>=2.8.10",
     "djangorestframework>=3.18,<3.19",
-    "gunicorn",
     "httpx",
+    "redis",
     "tzdata",
     "tzfpy",
     "whitenoise",

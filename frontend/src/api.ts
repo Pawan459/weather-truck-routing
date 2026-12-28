@@ -1,4 +1,5 @@
 /** The JSON the Django API sends, and the three calls the page makes. */
+import { toLink } from "./tripLink";
 
 /** 0 Low, 1 Moderate, 2 High, 3 Severe, 4 No Travel. The server decides; the page only shows it. */
 export type Risk = 0 | 1 | 2 | 3 | 4;
@@ -110,15 +111,8 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, signal: AbortSignal, body?: TripRequest): Promise<T> {
-  const response = await fetch(`/api/${path}`, {
-    signal,
-    ...(body && {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-  }).catch(() => {
+async function call<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`/api/${path}`, { signal }).catch(() => {
     throw new ApiError("Cannot reach the server. Check your connection and try again.");
   });
   const data = await response.json().catch(() => null);
@@ -132,15 +126,37 @@ async function call<T>(path: string, signal: AbortSignal, body?: TripRequest): P
   return data as T;
 }
 
-export const fetchPlan = (trip: TripRequest, signal: AbortSignal) =>
-  call<Plan>("plan", signal, trip);
+const KEEP_MS = 5 * 60_000; // as long as the server keeps "leave now"
+const KEEP_TRIPS = 20;
+const kept = new Map<string, { at: number; answer: Promise<unknown> }>();
+
+/** Ask once. A trip asked again, or still on its way, gets the same answer without a request. */
+function askOnce<T>(path: string): Promise<T> {
+  const known = kept.get(path);
+  if (known && Date.now() - known.at < KEEP_MS) return known.answer as Promise<T>;
+  const answer = call<T>(path);
+  kept.delete(path);
+  kept.set(path, { at: Date.now(), answer });
+  if (kept.size > KEEP_TRIPS) kept.delete(kept.keys().next().value!);
+  answer.catch(() => kept.delete(path));
+  return answer;
+}
+
+export const forgetAnswers = () => kept.clear();
+
+export const fetchPlan = (trip: TripRequest) => askOnce<Plan>(`plan${toLink(trip)}`);
 
 /** Asks for the places and the exact moment the plan settled on, so both views agree. */
-export const fetchHeatmap = ({ departure, ...trip }: Plan["trip"], signal: AbortSignal) =>
-  call<Heatmap>("heatmap", signal, {
-    ...trip,
-    departure: new Date(departure.at * 1000).toISOString(),
-  });
+export const fetchHeatmap = ({ departure, ...trip }: Plan["trip"]) =>
+  askOnce<Heatmap>(
+    `heatmap${toLink({ ...trip, departure: new Date(departure.at * 1000).toISOString() })}`,
+  );
+
+/** Work out a trip while its form is still open, so the answer is there when it is asked for. */
+export const prepare = (trip: TripRequest) =>
+  void fetchPlan(trip)
+    .then((plan) => fetchHeatmap(plan.trip))
+    .catch(() => {}); // the person has not asked yet: pressing the button asks again
 
 export const searchPlaces = (text: string, signal: AbortSignal) =>
   call<{ places: Required<Place>[] }>(`places?q=${encodeURIComponent(text)}`, signal);

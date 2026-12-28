@@ -1,0 +1,25 @@
+# docker compose up --build    then http://127.0.0.1:8100
+services:
+  app:
+    build: .
+    ports: ["127.0.0.1:8100:8000"]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, .venv/bin/python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 10s
+      start_period: 5s
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  redis:
+    image: redis:8.6-alpine
+    # Only answers that can be worked out again: nothing is written to disk, old ones make room.
+    command: redis-server --save "" --appendonly no --maxmemory 128mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s

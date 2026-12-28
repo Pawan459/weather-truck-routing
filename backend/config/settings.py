@@ -18,14 +18,15 @@ ALLOWED_HOSTS = [
     host for host in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if host
 ]
 TRUSTED_PROXIES = 0
-# Render sets this to the service's public address.
-if host := os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
-    ALLOWED_HOSTS.append(host)
-    # Requests arrive with "X-Forwarded-For: <anything the caller wrote>, visitor, Cloudflare,
-    # Render", so only the third address from the right can be trusted.
-    TRUSTED_PROXIES = 3
+if os.environ.get("VERCEL"):
+    ALLOWED_HOSTS += [
+        os.environ[name]
+        for name in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL")
+        if name in os.environ
+    ]
+    # Vercel replaces whatever "X-Forwarded-For" a caller wrote with the visitor's own address.
+    TRUSTED_PROXIES = 1
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-    SECURE_HSTS_SECONDS = 365 * 24 * 3600
 
 INSTALLED_APPS = ["rest_framework", "planner"]
 MIDDLEWARE = [
@@ -64,8 +65,20 @@ def WHITENOISE_IMMUTABLE_FILE_TEST(path, url):  # noqa: N802 - name fixed by Whi
     return url.startswith("/assets/")
 
 
-# One process with threads shares this cache, which is all a single small server needs.
-CACHES = {
+# With Redis, what one process looked up is there for all of them and survives a restart.
+# Without it, each process keeps its own.
+REDIS_URL = os.environ.get("REDIS_URL", "")
+_SHARED = {
+    "BACKEND": "config.shared_cache.SharedCache",
+    "LOCATION": REDIS_URL,
+    "KEY_PREFIX": "wtr",
+    "OPTIONS": {
+        "serializer": "config.shared_cache.Packed",
+        "socket_connect_timeout": 1,
+        "socket_timeout": 2,
+    },
+}
+_OWN = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
         "OPTIONS": {"MAX_ENTRIES": 10_000},
@@ -77,7 +90,7 @@ CACHES = {
         "OPTIONS": {"MAX_ENTRIES": 40},
     },
 }
-DATA_UPLOAD_MAX_MEMORY_SIZE = 10_000  # bytes; a trip needs a few hundred
+CACHES = {"default": _SHARED, "routes": _SHARED} if REDIS_URL else _OWN
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],

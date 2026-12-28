@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from django.conf import settings
+from django.core.cache import cache
 
 from planner.errors import UpstreamError
 
@@ -15,8 +16,8 @@ _client = httpx.Client(
     headers={"User-Agent": f"{settings.CLIENT_ID}/1.0", "X-Client-Id": settings.CLIENT_ID},
 )
 RETRY_PAUSES = (0.7, 2.0)
-_locks: dict[str, threading.Lock] = {}
-_last_call: dict[str, float] = {}
+_booking = threading.Lock()
+_next_turn: dict[str, float] = {}
 
 
 @contextmanager
@@ -71,8 +72,12 @@ def _busy(service: str, response: httpx.Response) -> UpstreamError:
 def _wait_for_turn(host: str, min_gap: float) -> None:
     if not min_gap:
         return
-    with _locks.setdefault(host, threading.Lock()):
-        wait = _last_call.get(host, 0) + min_gap - time.monotonic()
-        if wait > 0:
-            time.sleep(wait)
-        _last_call[host] = time.monotonic()
+    # Redis knows the calls of every process. Without it, this one spaces out its own.
+    wait = cache.book_turn(host, min_gap) if settings.REDIS_URL else None
+    if wait is None:
+        with _booking:
+            now = time.monotonic()
+            turn = max(now, _next_turn.get(host, 0))
+            _next_turn[host] = turn + min_gap
+        wait = turn - now
+    time.sleep(wait)

@@ -19,8 +19,8 @@ from tests.replay import TRIPS
 TRIP = TRIPS["cheyenne-laramie"]
 
 
-def post(path, **changes):
-    return APIClient().post(f"/api/{path}", TRIP | changes, format="json")
+def ask(path, **changes):
+    return APIClient().get(f"/api/{path}", TRIP | changes)
 
 
 def weather_everywhere(monkeypatch, forecast_at):
@@ -37,7 +37,7 @@ def weather_everywhere(monkeypatch, forecast_at):
 
 
 def test_plan(recording):
-    response = post("plan")
+    response = ask("plan")
     assert response.status_code == 200
     plan = response.json()
     assert [route["id"] for route in plan["routes"]] == ["A", "B", "C"]
@@ -54,13 +54,13 @@ def test_plan(recording):
         assert etas[-1] - etas[0] == pytest.approx(route["travel_minutes"] * 60, abs=60)
         for mark in marks:
             seen = Weather(mark["wind"]["value"], mark["rain"]["value"], mark["snow"]["value"])
-            assert mark["risk"] == assess(seen, TRIP["load_lb"]).overall
+            assert mark["risk"] == assess(seen, TRIP["load"]).overall
         assert route["worst_risk"] == max(mark["risk"] for mark in marks)
 
 
 def test_checkpoint_weather_matches_the_raw_upstream_answer(recording):
     """Follow one checkpoint back to the recorded Open-Meteo JSON without using our own code."""
-    mark = post("plan").json()["routes"][0]["checkpoints"][2]
+    mark = ask("plan").json()["routes"][0]["checkpoints"][2]
     lon, lat = mark["position"]
     for key, saved in recording.answers.items():
         if "api.open-meteo.com" not in key:
@@ -83,7 +83,7 @@ def test_checkpoint_weather_matches_the_raw_upstream_answer(recording):
 
 
 def test_heatmap_has_49_hours_for_every_node(recording):
-    response = post("heatmap")
+    response = ask("heatmap")
     assert response.status_code == 200
     heatmap = response.json()
     assert len(heatmap["times"]) == 49
@@ -94,7 +94,7 @@ def test_heatmap_has_49_hours_for_every_node(recording):
 
 
 def test_heatmap_first_frame_and_truck_track_line_up(recording):
-    plan, heatmap = post("plan").json(), post("heatmap").json()
+    plan, heatmap = ask("plan").json(), ask("heatmap").json()
     assert heatmap["times"][0]["at"] == int(recording.now // HOUR * HOUR)
     route = plan["routes"][0]
     assert len(route["truck_by_hour"]) == 49
@@ -105,7 +105,7 @@ def test_heatmap_first_frame_and_truck_track_line_up(recording):
 def test_no_route_is_recommended_in_a_storm_and_a_later_time_is_offered(recording, monkeypatch):
     clears = recording.now + 5.5 * HOUR
     weather_everywhere(monkeypatch, lambda moment: 60.0 if moment < clears else 10.0)
-    plan = post("plan").json()
+    plan = ask("plan").json()
     assert plan["recommendation"]["route_id"] is None
     assert "Do not dispatch" in plan["recommendation"]["reason"]
     assert plan["recommendation"]["later"]["departure"]["at"] == int(recording.now) + 6 * HOUR
@@ -114,18 +114,18 @@ def test_no_route_is_recommended_in_a_storm_and_a_later_time_is_offered(recordin
 
 def test_a_storm_that_does_not_clear_offers_no_departure(recording, monkeypatch):
     weather_everywhere(monkeypatch, lambda moment: 60.0)
-    assert post("plan").json()["recommendation"]["later"] is None
+    assert ask("plan").json()["recommendation"]["later"] is None
 
 
 def test_the_load_reaches_the_wind_rules(recording, monkeypatch):
     weather_everywhere(monkeypatch, lambda moment: 40.0)
-    heavy = post("plan", load_lb=42_000).json()["routes"][0]
+    heavy = ask("plan", load=42_000).json()["routes"][0]
     assert heavy["worst_risk"] == Risk.SEVERE
     assert heavy["checkpoints"][0]["raised_by_load"]
 
 
 def test_local_times_carry_the_zone(recording):
-    eta = post("plan").json()["routes"][0]["checkpoints"][0]["eta"]
+    eta = ask("plan").json()["routes"][0]["checkpoints"][0]["eta"]
     assert eta["zone"] == "MST"
     assert datetime.fromisoformat(eta["local"] + "-07:00").timestamp() == eta["at"] // 60 * 60
 
@@ -133,19 +133,20 @@ def test_local_times_carry_the_zone(recording):
 @pytest.mark.parametrize(
     ("changes", "status", "field"),
     [
-        ({"destination": TRIP["origin"]}, 422, "destination"),
-        ({"departure": "2020-01-01T08:00"}, 422, "departure"),
-        ({"departure": "tomorrow"}, 400, "departure"),
-        ({"load_lb": -1}, 400, "load_lb"),
-        ({"load_lb": 80_001}, 400, "load_lb"),
-        ({"interval_miles": 5}, 400, "interval_miles"),
-        ({"origin": {"label": ""}}, 400, "origin"),
-        ({"origin": {"label": "x", "lat": 40}}, 400, "origin"),
-        ({"origin": {"label": "x", "lat": 400, "lon": 0}}, 400, "origin"),
+        ({"to": TRIP["from"]}, 422, "destination"),
+        ({"leave": "2020-01-01T08:00"}, 422, "departure"),
+        ({"leave": "tomorrow"}, 400, "departure"),
+        ({"load": -1}, 400, "load_lb"),
+        ({"load": 80_001}, 400, "load_lb"),
+        ({"load": ""}, 400, "load_lb"),
+        ({"every": 5}, 400, "interval_miles"),
+        ({"from": ""}, 400, "origin"),
+        ({"from_at": "40"}, 400, "origin"),
+        ({"from_at": "400,0"}, 400, "origin"),
     ],
 )
 def test_bad_input_names_the_field(recording, changes, status, field):
-    response = post("plan", **changes)
+    response = ask("plan", **changes)
     assert (response.status_code, response.json()["field"]) == (status, field)
     assert response.json()["message"]
 
@@ -153,14 +154,14 @@ def test_bad_input_names_the_field(recording, changes, status, field):
 def test_a_long_trip_widens_the_interval_and_says_so(recording, monkeypatch):
     monkeypatch.setattr("planner.plan.MAX_WEATHER_LOOKUPS", 12)
     weather_everywhere(monkeypatch, lambda moment: 10.0)
-    plan = post("plan").json()
+    plan = ask("plan").json()
     assert plan["trip"]["interval_miles"] == 25
     assert plan["notices"][0].startswith("Weather is sampled every 25 miles.")
 
 
 def test_a_trip_that_outlasts_the_forecast_is_refused(recording, monkeypatch):
     monkeypatch.setattr("planner.plan.forecast_end", lambda: recording.now + 2 * HOUR)
-    assert post("plan").json()["code"] == "past_forecast"
+    assert ask("plan").json()["code"] == "past_forecast"
 
 
 def test_a_refused_place_search_uses_the_backup_and_is_not_remembered(monkeypatch):
@@ -183,7 +184,7 @@ def test_a_refused_place_search_uses_the_backup_and_is_not_remembered(monkeypatc
 
 def test_an_unknown_place_is_explained(monkeypatch):
     monkeypatch.setattr("planner.services.places._photon", lambda query: [])
-    response = post("plan")
+    response = ask("plan")
     assert response.status_code == 422
     assert response.json()["code"] == "place_not_found"
     assert response.json()["field"] == "origin"
@@ -196,10 +197,10 @@ def test_place_search(recording):
 
 
 def test_a_forged_address_does_not_escape_the_visitor_limit(monkeypatch):
-    monkeypatch.setattr(api_settings, "NUM_PROXIES", 3)  # as on Render
-    chain = "{}, 203.0.113.7, 172.70.0.1, 10.0.0.1"
+    monkeypatch.setattr(api_settings, "NUM_PROXIES", 1)  # as on Vercel
+    chain = "192.0.2.{}, 203.0.113.7"
     codes = [
-        APIClient().post("/api/plan", headers={"X-Forwarded-For": chain.format(i)}).status_code
+        APIClient().get("/api/plan", headers={"X-Forwarded-For": chain.format(i)}).status_code
         for i in range(31)
     ]
     assert codes == [400] * 30 + [429]
@@ -210,12 +211,12 @@ def test_slow_trips_leave_threads_for_everything_else(monkeypatch):
     during = []
 
     def slow_plan(trip):
-        during.extend([post("plan"), APIClient().get("/api/health")])
+        during.extend([ask("plan"), APIClient().get("/api/health")])
         raise PlanError("x", "Stop here.")
 
-    monkeypatch.setattr("planner.api._read_trip", lambda request: None)
+    monkeypatch.setattr("planner.api._read_trip", lambda fields: None)
     monkeypatch.setattr("planner.api.make_plan", slow_plan)
-    assert post("plan").status_code == 422
+    assert ask("plan").status_code == 422
     refused, health = during
     assert (refused.status_code, refused.json()["retry_after"]) == (429, 10)
     assert health.status_code == 200
@@ -232,7 +233,7 @@ def test_the_same_trip_asked_twice_at_once_is_worked_out_once(recording, monkeyp
     find_routes = routing._find_routes
     monkeypatch.setattr(routing, "_find_routes", slow_routes)
     with ThreadPoolExecutor() as pool:
-        answers = list(pool.map(post, ["plan", "plan"]))
+        answers = list(pool.map(ask, ["plan", "plan"]))
     assert [answer.status_code for answer in answers] == [200, 200]
     assert len(calls) == 1
 

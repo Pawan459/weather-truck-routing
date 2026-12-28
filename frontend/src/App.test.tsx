@@ -2,21 +2,23 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
+import { forgetAnswers } from "./api";
 import { closedPlan, openPlan, time } from "./testPlan";
 
 // jsdom has no WebGL, so these tests also prove the page is complete without the map.
 const heatmap = { times: Array.from({ length: 49 }, () => time("2026-12-22T07:00")) };
 type Answer = { status: number; body: unknown };
 let answers: Record<string, Answer[]>;
-let sent: { path: string; body: Record<string, unknown> }[];
+let sent: { path: string; query: Record<string, string> }[];
 
 beforeEach(() => {
   sent = [];
   window.history.replaceState(null, "", "/");
   answers = { places: [], plan: [], heatmap: [] };
-  vi.stubGlobal("fetch", async (url: string, options?: RequestInit) => {
-    const path = url.split("/api/")[1]!.split("?")[0]!;
-    if (options?.body) sent.push({ path, body: JSON.parse(options.body as string) });
+  forgetAnswers();
+  vi.stubGlobal("fetch", async (url: string) => {
+    const [path, query] = url.split("/api/")[1]!.split("?") as [string, string];
+    if (path !== "places") sent.push({ path, query: Object.fromEntries(new URLSearchParams(query)) });
     const queue = answers[path]!;
     const answer = (queue.length > 1 ? queue.shift() : queue[0]) ?? {
       status: 200,
@@ -48,13 +50,13 @@ test("sends the trip and opens on the recommended route", async () => {
   const user = await submitTrip();
 
   expect(await screen.findByText("Take Route B, I-80 / US-B")).toBeVisible();
-  expect(sent[0]!.body).toEqual({
-    origin: { label: "Cheyenne" },
-    destination: { label: "Laramie" },
-    departure: null,
-    load_lb: 42000,
-    interval_miles: 10,
-    solo_driver: true,
+  expect(sent[0]!.query).toEqual({
+    from: "Cheyenne",
+    to: "Laramie",
+    leave: "now",
+    load: "42000",
+    every: "10",
+    driver: "solo",
   });
   const cards = screen.getAllByRole("article");
   expect(cards).toHaveLength(3);
@@ -67,6 +69,36 @@ test("sends the trip and opens on the recommended route", async () => {
 
   await user.click(within(cards[0]!).getByRole("button"));
   expect(screen.getByRole("heading", { name: "Checkpoints on Route A" })).toBeVisible();
+});
+
+test("a trip asked for again is answered without a request", async () => {
+  answers.plan = [{ status: 200, body: openPlan }];
+  const user = await submitTrip();
+  await user.click(await screen.findByRole("button", { name: "Edit trip" }));
+  const asked = sent.length;
+  await user.click(screen.getByRole("button", { name: "Compare routes" }));
+  expect(await screen.findByText(/^Take Route B/)).toBeVisible();
+  expect(sent).toHaveLength(asked);
+});
+
+test("the trip is worked out while its form is still open", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  answers.plan = [{ status: 200, body: openPlan }];
+  answers.places = [{ status: 200, body: { places: [{ label: "Cheyenne, Wyoming", lat: 41, lon: -105 }] } }];
+  const user = userEvent.setup({ advanceTimers: (ms) => void vi.advanceTimersByTime(ms) });
+  render(<App />);
+  for (const name of ["Origin", "Destination"]) {
+    await user.type(screen.getByRole("combobox", { name }), "Cheyenne");
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    await user.click(await screen.findByRole("option"));
+  }
+  expect(sent).toEqual([]);
+  await act(() => vi.advanceTimersByTimeAsync(800));
+  expect(sent.map(({ path }) => path)).toEqual(["plan", "heatmap"]);
+
+  await user.click(screen.getByRole("button", { name: "Compare routes" }));
+  expect(await screen.findByText(/^Take Route B/)).toBeVisible();
+  expect(sent).toHaveLength(2);
 });
 
 test("a trip opened for editing can be kept", async () => {
@@ -84,15 +116,12 @@ test("a reload plans the same trip again", async () => {
   await submitTrip();
   await screen.findByText(/^Take Route B/);
   cleanup();
+  forgetAnswers(); // a reload empties the page's memory
   sent = [];
 
   render(<App />);
   expect(await screen.findByText(/^Take Route B/)).toBeVisible();
-  expect(sent[0]!.body).toMatchObject({
-    origin: { label: "Cheyenne" },
-    destination: { label: "Laramie" },
-    interval_miles: 10,
-  });
+  expect(sent[0]!.query).toMatchObject({ from: "Cheyenne", to: "Laramie", every: "10" });
 });
 
 test("the heatmap is asked for the exact departure the plan used", async () => {
@@ -101,7 +130,7 @@ test("the heatmap is asked for the exact departure the plan used", async () => {
   await screen.findByText(/^Take Route B/);
   expect(sent[1]).toMatchObject({
     path: "heatmap",
-    body: { departure: "2026-12-22T07:30:00.000Z", origin: openPlan.trip.origin },
+    query: { leave: "2026-12-22T07:30:00.000Z", from: openPlan.trip.origin.label },
   });
   expect(await screen.findByRole("slider", { name: "Forecast hour" })).toBeEnabled();
 });
@@ -134,7 +163,7 @@ test("never recommends a closed route, and offers the next open departure", asyn
 
   await user.click(screen.getByRole("button", { name: "Check that departure" }));
   expect(await screen.findByText(/^Take Route B/)).toBeVisible();
-  expect(sent.findLast(({ path }) => path === "plan")!.body.departure).toBe("2026-12-22T13:30");
+  expect(sent.findLast(({ path }) => path === "plan")!.query.leave).toBe("2026-12-22T13:30");
 });
 
 test("puts a server message on the field it is about", async () => {

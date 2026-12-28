@@ -1,5 +1,5 @@
-import { useId, useState } from "react";
-import type { ApiError, Place, TripRequest } from "../api";
+import { useEffect, useId, useState } from "react";
+import { type ApiError, type Place, prepare, type TripRequest } from "../api";
 import { shortPlace } from "../format";
 import { Choices } from "./Choices";
 import { PlaceInput } from "./PlaceInput";
@@ -18,6 +18,8 @@ const EXAMPLES: [Place, Place][] = [
     { label: "Vancouver, British Columbia", lat: 49.2608, lon: -123.1139 },
   ],
 ];
+
+const PAUSE_MS = 700; // a pause in typing the load, as every weight asks the routing service again
 
 interface Props {
   busy: boolean;
@@ -44,6 +46,17 @@ export function TripForm({ busy, error, initial, onSubmit }: Props) {
     interval_miles: interval,
     solo_driver: solo,
   });
+  // Once both places are picked, the routes are looked up while the rest is filled in.
+  const next = trip(origin, destination);
+  const complete =
+    origin.lat !== undefined && destination.lat !== undefined && load !== "" && next.load_lb <= 80000;
+  const nextKey = complete ? JSON.stringify(next) : "";
+  useEffect(() => {
+    if (!nextKey) return;
+    const timer = setTimeout(() => prepare(JSON.parse(nextKey) as TripRequest), PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [nextKey]);
+
   const problem = (field: string) => (error?.field === field ? error.message : null);
   const knownField = ["origin", "destination", "departure", "load_lb"].includes(error?.field ?? "");
 
@@ -52,7 +65,7 @@ export function TripForm({ busy, error, initial, onSubmit }: Props) {
       className="trip-form"
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit(trip(origin, destination));
+        onSubmit(next);
       }}
     >
       <PlaceInput

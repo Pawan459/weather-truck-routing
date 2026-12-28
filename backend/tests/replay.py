@@ -18,10 +18,10 @@ FOLDER = Path(__file__).parent / "recordings"
 
 TRIPS = {
     "cheyenne-laramie": {
-        "origin": {"label": "Cheyenne, Wyoming"},
-        "destination": {"label": "Laramie, Wyoming"},
-        "load_lb": 42_000,
-        "interval_miles": 10,
+        "from": "Cheyenne, Wyoming",
+        "to": "Laramie, Wyoming",
+        "load": 42_000,
+        "every": 10,
     },
 }
 
@@ -94,7 +94,7 @@ def _record(name: str) -> None:
     _install(client, recording.now, setattr)
     api = APIClient(HTTP_HOST="localhost")
     for path in ("/api/plan", "/api/heatmap"):
-        response = api.post(path, TRIPS[name], format="json")
+        response = api.get(path, TRIPS[name])
         assert response.status_code == 200, response.content
     for text in ("cheyenne", "laramie"):
         api.get("/api/places", {"q": text})
