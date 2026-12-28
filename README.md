@@ -42,11 +42,15 @@ Read `make_plan` in [`plan.py`](backend/planner/plan.py) first: it is this flow.
 
 ## Speed
 
-![Time to answer on a log scale: @@ALT@@](docs/speed.svg)
+![Time to answer on a log scale: 6 µs from memory, 55 µs from Redis, 0.08 ms over HTTP, 19 ms before, 4 to 10 s for a new trip](docs/speed.svg)
 
-@@TABLE@@
+| A trip asked again, over HTTP in Docker | Median | 99 of 100 under | Answers a second |
+| --- | --- | --- | --- |
+| One at a time | **0.08 ms** | 0.17 ms | 12,200 |
+| 16 at once | **0.13 ms** | 1.2 ms | 68,700 |
+| Before, one at a time | 19 ms | | |
 
-@@HOW@@
+Measured on 28 December 2026 on an M5 Pro in low-power mode, with [oha](https://github.com/hatoo/oha) inside the Docker network. The way over the internet comes on top. Every answer names its source and time in the `Server-Timing` header.
 
 ![Where the first plan's time goes, for three trips. Nearly all of it is the free routing services](docs/benchmark.svg)
 
@@ -84,7 +88,7 @@ The slider asks the server nothing: all 49 hours are on the graphics card (724 f
 
 ## Tests
 
-@@TESTS@@ They run offline on recorded answers of the real services.
+175 backend, 24 frontend and 8 browser tests, with axe in both themes. They run offline on recorded answers of the real services.
 
 ```sh
 cd backend && uv run pytest                                        # rules, routing, API, caches
