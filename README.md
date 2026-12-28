@@ -2,7 +2,7 @@
 
 Compares three truck routes by the weather at each checkpoint **when the truck gets there**, and says which one to take and why.
 
-**[Open the app](https://weather-truck-routing.pages.dev)** · **[Watch the walkthrough](https://weather-truck-routing.pages.dev/walkthrough.mp4)** (5 minutes, captions)
+**[Open the app](https://weather-truck-routing.pages.dev)** · **[Watch the walkthrough](https://weather-truck-routing.pages.dev/walkthrough.mp4)** (6 minutes, captions)
 
 [![The app comparing three routes: the one to take and why, the map with weather shading, the 48-hour slider](docs/screenshot.png)](https://weather-truck-routing.pages.dev)
 
