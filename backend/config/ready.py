@@ -64,8 +64,10 @@ class ReadyAnswers:
 
         def note(status, headers, exc_info=None):
             seen.update(status=status, headers=headers)
-            spent = ("Server-Timing", f"worked-out;dur={(perf_counter() - began) * 1000:.1f}")
-            return start_response(status, [*headers, spent], exc_info)
+            extra = [("Server-Timing", f"worked-out;dur={(perf_counter() - began) * 1000:.1f}")]
+            if "Cache-Control" not in dict(headers):
+                extra.append(("Cache-Control", "no-store"))  # or a cache on the way decides
+            return start_response(status, [*headers, *extra], exc_info)
 
         answer = self.app(environ, note)
         headers = dict(seen["headers"])

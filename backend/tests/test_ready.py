@@ -63,7 +63,9 @@ def test_an_answer_counts_down_and_then_ends(recording, ask, monkeypatch):
 def test_errors_and_health_are_never_kept(recording, ask):
     for path, trip in (("/api/plan", TRIP | {"load": -1}), ("/api/health", {})):
         for _ in range(2):
-            assert ask(path, trip)[1]["Server-Timing"].startswith("worked-out")
+            headers = ask(path, trip)[1]
+            assert headers["Server-Timing"].startswith("worked-out")
+            assert headers["Cache-Control"] == "no-store"
 
 
 def test_without_redis_everything_is_a_miss_and_nothing_fails(monkeypatch):
