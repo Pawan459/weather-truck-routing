@@ -18,5 +18,6 @@ COPY --chown=app backend/planner ./planner
 COPY --chown=app --from=frontend /app/dist /app/frontend/dist
 RUN .venv/bin/python -m whitenoise.compress --quiet /app/frontend/dist
 USER app
+ENV GRANIAN_PORT=8000
 EXPOSE 8000
-CMD [".venv/bin/granian", "--interface", "wsgi", "--host", "0.0.0.0", "--port", "8000", "--blocking-threads", "16", "config.wsgi:application"]
+CMD [".venv/bin/granian", "--interface", "wsgi", "--host", "0.0.0.0", "--blocking-threads", "16", "config.wsgi:application"]

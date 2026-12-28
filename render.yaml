@@ -1,0 +1,14 @@
+# The API, from the same Dockerfile as on your machine. render.com > New > Blueprint.
+services:
+  - type: web
+    name: weather-truck-routing-api
+    runtime: docker
+    plan: free
+    region: frankfurt # next to the routing and weather services
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: REDIS_URL # a free Redis, for example Upstash in Frankfurt
+        sync: false
+      - key: EDGE_KEY # any long secret; the Worker sends it, everybody else is refused
+        sync: false

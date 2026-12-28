@@ -73,7 +73,7 @@ for (const theme of ["light", "dark"] as const) {
 
 test("explains a place it cannot find", async ({ page }) => {
   await page.goto("/");
-  await page.route("**/api/plan", (route) =>
+  await page.route("**/api/plan?*", (route) =>
     route.fulfill({
       status: 422,
       json: { code: "place_not_found", message: "No such place.", field: "origin", retry_after: null },

@@ -1,0 +1,11 @@
+{
+  "name": "truck-routing",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": true,
+  "cache": { "enabled": true },
+  "assets": { "directory": "../frontend/dist", "run_worker_first": ["/api/*"] },
+  "vars": { "API": "https://weather-truck-routing-api.onrender.com" },
+  // 20 hours a day: awake all day would use up the host's 750 free hours a month.
+  "triggers": { "crons": ["*/10 0-3,8-23 * * *"] }
+}

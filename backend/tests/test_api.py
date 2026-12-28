@@ -197,7 +197,7 @@ def test_place_search(recording):
 
 
 def test_a_forged_address_does_not_escape_the_visitor_limit(monkeypatch):
-    monkeypatch.setattr(api_settings, "NUM_PROXIES", 1)  # as on Vercel
+    monkeypatch.setattr(api_settings, "NUM_PROXIES", 1)  # as behind the edge
     chain = "192.0.2.{}, 203.0.113.7"
     codes = [
         APIClient().get("/api/plan", headers={"X-Forwarded-For": chain.format(i)}).status_code

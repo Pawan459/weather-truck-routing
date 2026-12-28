@@ -105,7 +105,7 @@ def _serve(name: str) -> None:
     from django.core.management import call_command
 
     install(name, setattr)
-    call_command("runserver", "8000", "--noreload")
+    call_command("runserver", os.environ.get("PORT", "8000"), "--noreload")
 
 
 if __name__ == "__main__":

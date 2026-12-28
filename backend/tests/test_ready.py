@@ -5,6 +5,7 @@ from django.core.cache import cache
 from django.core.wsgi import get_wsgi_application
 from django.test import RequestFactory
 
+from config.edge import EdgeOnly
 from config.ready import ReadyAnswers, keep_for
 from config.shared_cache import Packed, SharedCache
 from tests.replay import TRIPS
@@ -79,3 +80,24 @@ def test_what_is_packed_comes_back(recording):
     assert Packed().loads(Packed().dumps(value)) == value
     assert len(Packed().dumps(value)) < 200
     assert cache.get("nothing") is None
+
+
+def test_only_the_edge_gets_through_and_it_names_the_visitor():
+    seen = {}
+
+    def app(environ, start_response):
+        seen.update(environ)
+        start_response("200 OK", [])
+        return []
+
+    def status(path="/api/plan", **headers):
+        answer = []
+        environ = RequestFactory().get(path, **headers).environ
+        EdgeOnly(app, "secret")(environ, lambda status, sent: answer.append(status))
+        return answer[0]
+
+    assert status() == status(HTTP_X_EDGE_KEY="wrong") == "403 Forbidden"
+    assert status("/api/health") == "200 OK"
+    forged = {"HTTP_X_FORWARDED_FOR": "192.0.2.1", "HTTP_X_VISITOR": "203.0.113.7"}
+    assert status(HTTP_X_EDGE_KEY="secret", **forged) == "200 OK"
+    assert seen["HTTP_X_FORWARDED_FOR"] == "203.0.113.7"

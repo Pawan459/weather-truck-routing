@@ -14,11 +14,20 @@ route to take and why.
 </details>
 
 React 19, TypeScript and MapLibre on the front. Django 6 and Django REST Framework on the back.
-There is no database, and no API keys are needed.
+Redis keeps what was looked up. There is no database, and no API keys are needed.
+
+**Live:** https://weather-truck-routing-red.vercel.app
 
 ## Run it
 
-You need [uv](https://docs.astral.sh/uv/) and Node 26. Use two terminals.
+With Docker, the whole app and its Redis:
+
+```sh
+docker compose up --build                      # http://127.0.0.1:8100
+```
+
+For development, with [uv](https://docs.astral.sh/uv/) and Node 26, in two terminals. Without
+`REDIS_URL` the app keeps its cache in memory.
 
 ```sh
 cd backend
@@ -31,18 +40,8 @@ npm ci
 npm run dev                                    # http://127.0.0.1:5173
 ```
 
-Or run the production build, with Django serving the React app:
-
-```sh
-./build.sh
-cd backend && .venv/bin/gunicorn config.wsgi   # http://127.0.0.1:8000
-```
-
 The trip is kept in the page address, so a reload plans it again and a link to it can be sent.
-
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Pawan459/weather-truck-routing)
-
-`render.yaml` holds the whole setup, on the free plan. [HOSTING.md](HOSTING.md) has the details.
+[HOSTING.md](HOSTING.md) says where it runs and why.
 
 ## How a plan is made
 
@@ -99,24 +98,53 @@ nothing is fetched or parsed while dragging. See `frontend/src/map/heatLayer.ts`
 | Average risk | Weighted by miles, from Low = 0 to No Travel = 4. |
 | Nearly equal routes | Values are rounded to 0.1 mile, 0.01 risk and 1 minute before they are compared. |
 | A route with any No Travel stretch | Ranked behind every open route. |
-| An outside service fails | Truck routes fall back to car routes, with a notice. What was found during an outage is kept for 5 minutes, not a day. |
+| An outside service fails | Truck routes fall back to car routes, with a notice. What was found during an outage is kept for 5 minutes, not a week. |
 | Every route has No Travel | Nothing is recommended. The page offers the first open departure in the next 24 hours, if there is one. |
 
 "Strictly in order" has a cost: a route with slightly lower average risk wins even if it is much
 slower. The page states the extra time, so a dispatcher can disagree.
 
+## Why it answers fast
+
+```mermaid
+flowchart LR
+  page["Page<br>keeps its trips"] --> edge["CDN<br>near the visitor"]
+  edge --> memory["Process memory<br>before Django"]
+  memory --> redis[("Redis<br>shared")]
+  redis --> work["Django<br>works it out"]
+  work -.-> services[("Routing and<br>weather services")]
+```
+
+A question goes only as far right as it has to, and each step keeps the answer for the next one.
+
+- **Trips are asked by address** (`GET /api/plan?from=...`), so every cache on the way can hold them.
+- **Finished answers are kept whole**, already compressed, in front of Django
+  (`backend/config/ready.py`). Plans hold for 10 minutes, or 5 when they leave now.
+- **Redis holds what costs the most:** routes for a week, forecasts for 30 minutes. It also books
+  the turns at the routing services, so several processes together still keep to one request a
+  second. If Redis is away, the app goes on without it.
+- **The page starts early.** Once both places are picked it plans the trip in the background, so the
+  wait passes while the rest of the form is filled in.
+
+Every answer says how it was made and what that took, in its `Server-Timing` header.
+
 ## Benchmarks
 
-Measured on 27 December 2026 on a Mac with an M5 Pro that was busy with other work, so an idle
-machine does better. Nothing was measured on the host yet.
+A trip that was asked before, in Docker on a Mac with an M5 Pro in low-power mode, 28 December 2026:
+
+@@FAST@@
+
+The time over the internet comes on top: about @@EDGE@@ from India to the nearest CDN location on an open
+connection. A trip nobody asked before has to wait for the free services. Measured on 27 December on
+the same Mac, busy with other work:
 
 ![Where the first plan's time goes, for three trips. Most of it is waiting for the free routing services](docs/benchmark.svg)
 
-| Trip | First plan | Routing | Pause | Weather | Our code | Same trip again | Heatmap |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Medford to Redding, 150 miles | 8.7 s | 3.7 s | 4.0 s | 0.7 s | 0.3 s | 0.5 s | 1.7 s |
-| Denver to Salt Lake City, 526 miles | 6.2 s | 2.8 s | 0.7 s | 1.0 s | 1.8 s | 1.3 s | 1.6 s |
-| Chicago to Dallas, 961 miles | 12.0 s | 5.4 s | 1.8 s | 1.2 s | 3.7 s | 1.3 s | 2.5 s |
+| Trip | First plan | Routing | Pause | Weather | Our code | Heatmap |
+| --- | --- | --- | --- | --- | --- | --- |
+| Medford to Redding, 150 miles | 8.7 s | 3.7 s | 4.0 s | 0.7 s | 0.3 s | 1.7 s |
+| Denver to Salt Lake City, 526 miles | 6.2 s | 2.8 s | 0.7 s | 1.0 s | 1.8 s | 1.6 s |
+| Chicago to Dallas, 961 miles | 12.0 s | 5.4 s | 1.8 s | 1.2 s | 3.7 s | 2.5 s |
 
 The free routing servers allow one request a second, which is the pause. The short trip waits
 longest there, because it needed the most detours to find three different routes. Run it yourself
@@ -172,9 +200,9 @@ All are optional environment variables.
 
 | Name | Use |
 | --- | --- |
-| `ALLOWED_HOSTS` | Host names to answer, separated by commas. Render's is added for you. |
+| `REDIS_URL` | The shared cache. Without it each process keeps its own. |
+| `ALLOWED_HOSTS` | Host names to answer, separated by commas. Vercel's are added for you. |
 | `SECRET_KEY` | Random at each start if missing. The app stores and signs nothing. |
-| `PORT` | `8000` by default. |
 | `DEBUG` | `1` for development. |
 | `API_RATE_LIMIT` | Requests per visitor, `120/min` by default. Trips also have a fixed limit of 30 a minute. |
 | `CLIENT_ID` | How the app names itself to the services below. |
@@ -184,7 +212,7 @@ All are optional environment variables.
 
 | Service | Used for | Its rules, and how the app keeps them |
 | --- | --- | --- |
-| [Valhalla](https://valhalla.openstreetmap.de) by FOSSGIS | Truck routes | One request a second. Requests are spaced out and routes cached for a day. |
+| [Valhalla](https://valhalla.openstreetmap.de) by FOSSGIS | Truck routes | One request a second. Requests are spaced out and routes cached for a week. |
 | [OSRM](https://project-osrm.org) demo server | Long trips, sorting detours | One request a second. Same spacing and cache. |
 | [Open-Meteo](https://open-meteo.com) | Forecasts, CC BY 4.0 | Free for non-commercial use, 600 places a minute and 10,000 a day. Forecasts are cached for 30 minutes. |
 | [Photon](https://photon.komoot.io) | Place suggestions | Fair use. The page waits for a pause in typing. |

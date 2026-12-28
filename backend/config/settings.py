@@ -18,15 +18,12 @@ ALLOWED_HOSTS = [
     host for host in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if host
 ]
 TRUSTED_PROXIES = 0
-if os.environ.get("VERCEL"):
-    ALLOWED_HOSTS += [
-        os.environ[name]
-        for name in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL")
-        if name in os.environ
-    ]
-    # Vercel replaces whatever "X-Forwarded-For" a caller wrote with the visitor's own address.
+# Render sets this to the service's public address.
+if host := os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
+    ALLOWED_HOSTS.append(host)
+# With a key, only the edge Worker that knows it is answered, and it says who the visitor is.
+if EDGE_KEY := os.environ.get("EDGE_KEY", ""):
     TRUSTED_PROXIES = 1
-    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 INSTALLED_APPS = ["rest_framework", "planner"]
 MIDDLEWARE = [
