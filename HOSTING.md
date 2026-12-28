@@ -13,7 +13,7 @@ flowchart LR
   worker -. keeps awake .-> api
 ```
 
-| From India to Delhi, an open connection | Median |
+| To the nearest city, an open connection | Median |
 | --- | --- |
 | A trip somebody asked in the last minutes | **21 ms**, all of it the way there and back |
 | The same through `workers.dev`, which was answered in Paris | 500 ms and more |
