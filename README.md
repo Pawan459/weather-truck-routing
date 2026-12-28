@@ -6,7 +6,19 @@ Compares three truck routes by the weather at each checkpoint **when the truck g
 
 [![The app comparing three routes: the one to take and why, the map with weather shading, the 48-hour slider](docs/screenshot.png)](https://weather-truck-routing.pages.dev)
 
-React 19, TypeScript and MapLibre in front. Django 6 and Redis behind. No API keys.
+> [!NOTE]
+> The hosted demo and the video on it are temporary: they go offline around **28 February 2027**, and everything on the servers is deleted. The code, the pictures and [the video as a download](https://github.com/Pawan459/weather-truck-routing/releases/tag/walkthrough) stay here, and one command runs the app on your machine.
+
+| In short | |
+| --- | --- |
+| What it answers | Which of three routes to take, why, and what the weather is at each checkpoint on arrival |
+| Built with | React 19, TypeScript and MapLibre. Django 6 and Redis. No API keys |
+| Trip asked again | **0.08 ms** in Docker, **22 ms** over the internet |
+| New trip | Road after **0.3 s**, whole plan after **8 s** (free routing services, one request a second) |
+| Forecast slider | 60 frames a second, also on a phone with a processor 4 times slower |
+| Tests | 176 backend, 26 frontend, 8 in the browser |
+
+[Run it](#run-it) · [How a plan is made](#how-a-plan-is-made) · [Where the code is](#where-the-code-is) · [Speed](#speed) · [Edge cases](#edge-cases) · [Tests](#tests) · [Hosting](HOSTING.md)
 
 ## Run it
 
@@ -40,6 +52,32 @@ Read `make_plan` in [`plan.py`](backend/planner/plan.py) first: it is this flow.
 
 ![Wind bands for three loads. Over 30,000 lb No Travel starts at 45 mph, and over 40,000 lb Severe starts at 35 mph](docs/wind-bands.svg)
 
+## Where the code is
+
+```mermaid
+flowchart TB
+  subgraph browser [frontend/src]
+    app[App.tsx<br>usePlanner.ts] --> parts[components/<br>form, cards, slider]
+    app --> map[map/<br>routes, heatmap on the graphics card]
+  end
+  subgraph server [backend]
+    ready[config/ready.py<br>kept answers] --> api[planner/api.py<br>checks the question]
+    api --> plan[planner/plan.py<br>the steps in order]
+    plan --> domain[planner/domain/<br>the rules, no network]
+    plan --> services[planner/services/<br>routing, weather, places]
+  end
+  app -- /api --> ready
+```
+
+| Question | File |
+| --- | --- |
+| Which risk is this wind, rain or snow? | [`domain/risk.py`](backend/planner/domain/risk.py) |
+| Which route wins, and in what words? | [`domain/recommend.py`](backend/planner/domain/recommend.py) |
+| When is the truck where, with rests? | [`domain/schedule.py`](backend/planner/domain/schedule.py) |
+| How are three different routes found? | [`services/routing.py`](backend/planner/services/routing.py) |
+| Which hour of the forecast counts? | [`services/weather.py`](backend/planner/services/weather.py) |
+| Why is the slider smooth? | [`map/heatLayer.ts`](frontend/src/map/heatLayer.ts) |
+
 ## Speed
 
 ![Time to answer on a log scale: 6 µs from memory, 55 µs from Redis, 0.08 ms over HTTP, 19 ms before, half a second for the first road of a new trip, 4 to 10 s for its plan](docs/speed.svg)
@@ -51,6 +89,12 @@ Read `make_plan` in [`plan.py`](backend/planner/plan.py) first: it is this flow.
 | Before, one at a time | 19 ms | | |
 
 Measured on 28 December 2026 on an M5 Pro in low-power mode, with [oha](https://github.com/hatoo/oha) inside the Docker network. With other work keeping the Mac busy: 0.12 ms, and 99 of 100 under 0.6 ms. Every answer names its source and time in the `Server-Timing` header.
+
+```sh
+# the same measurement on your machine, with the app running
+docker run --rm --network weather-truck-routing_default ghcr.io/hatoo/oha --no-tui -z 5s -c 1 \
+  -H 'Accept-Encoding: gzip' "http://app:8000/api/plan?from=Denver&from_at=39.739,-104.985&to=Boulder&to_at=40.015,-105.271&leave=now&load=42000&every=25&driver=solo"
+```
 
 | The hosted app, on free plans, over the internet | Median | Range |
 | --- | --- | --- |
@@ -110,6 +154,6 @@ cd frontend && npm ci && npm test                                  # the page
 cd backend && uv run python -m tests.replay serve cheyenne-laramie # then, in frontend: npm run build && npm run e2e
 ```
 
-Hosting and settings: [HOSTING.md](HOSTING.md).
+## Sources
 
 Routes: [Valhalla](https://valhalla.openstreetmap.de) by FOSSGIS and [OSRM](https://project-osrm.org). Forecasts: [Open-Meteo](https://open-meteo.com), CC BY 4.0. Places: [Photon](https://photon.komoot.io) and [Nominatim](https://nominatim.org). Tiles: [OpenFreeMap](https://openfreemap.org). Data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.

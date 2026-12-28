@@ -1,6 +1,6 @@
 # Hosting
 
-Free, without a card, so it cannot send a bill.
+Free, without a card, so it cannot send a bill. The demo is temporary: around 28 February 2027 the page, the API, the Worker and the database are deleted. After that these steps bring it up again on your own accounts.
 
 ```mermaid
 flowchart LR
@@ -30,8 +30,8 @@ flowchart LR
 
 ## Deploy
 
-1. Render: New > Blueprint > this repository. Fill in `REDIS_URL` and `EDGE_KEY` (any long secret).
-2. Put the address Render gives into `edge/wrangler.jsonc`, and the Worker's address into `render.yaml`.
+1. Render: New > Blueprint > this repository. Fill in `REDIS_URL`, `EDGE_KEY` (any long secret) and `EDGE_URL` (step 2).
+2. Put the address Render gives into `edge/wrangler.jsonc`, and the Worker's address into Render as `EDGE_URL`.
 3. Once: `npx wrangler pages project create weather-truck-routing`, then `npx wrangler pages secret put` for `API` (Render's address) and `EDGE_KEY`, and `npx wrangler secret put EDGE_KEY` in `edge/`.
 4. `edge/deploy.sh`
 
