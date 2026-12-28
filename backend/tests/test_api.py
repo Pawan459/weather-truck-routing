@@ -82,6 +82,15 @@ def test_checkpoint_weather_matches_the_raw_upstream_answer(recording):
     )
 
 
+def test_a_first_road_is_about_as_long_as_the_fastest_route(recording):
+    road = ask("road").json()
+    [first, *_] = ask("plan").json()["routes"]
+    assert road["miles"] == pytest.approx(first["miles"], rel=0.05)
+    ends = (road["line"][0], road["line"][-1])
+    for end, route_end in zip(ends, (first["line"][0], first["line"][-1]), strict=True):
+        assert end == pytest.approx(route_end, abs=0.01)
+
+
 def test_heatmap_has_49_hours_for_every_node(recording):
     response = ask("heatmap")
     assert response.status_code == 200
@@ -201,9 +210,9 @@ def test_a_forged_address_does_not_escape_the_visitor_limit(monkeypatch):
     chain = "192.0.2.{}, 203.0.113.7"
     codes = [
         APIClient().get("/api/plan", headers={"X-Forwarded-For": chain.format(i)}).status_code
-        for i in range(31)
+        for i in range(61)
     ]
-    assert codes == [400] * 30 + [429]
+    assert codes == [400] * 60 + [429]
 
 
 def test_slow_trips_leave_threads_for_everything_else(monkeypatch):

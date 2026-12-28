@@ -11,7 +11,7 @@ import {
   setWorkerUrl,
 } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import type { Checkpoint, Heatmap, Layer, LonLat, Place, Plan, Route } from "../api";
+import type { Checkpoint, Heatmap, Layer, LonLat, Place, Plan, Road, Route } from "../api";
 import { RISK_SHAPES, RISKS } from "../risk";
 import { between, labelSpot, stretches } from "./geo";
 import { HeatLayer } from "./heatLayer";
@@ -44,6 +44,7 @@ export class TripMap {
   private theme: Theme = "light";
   private plan: Plan | null = null;
   private ends: LonLat[] = [];
+  private road: LonLat[] | null = null;
   private inView: LonLat[] = []; // kept in view when the window changes, until the person moves the map
   private selected: Route | undefined;
   private targetHour = 0;
@@ -142,6 +143,14 @@ export class TripMap {
     this.refresh();
     if (this.ends.length === 1) this.map.easeTo({ center: this.ends[0]!, zoom: 5, duration: 700 });
     if (this.ends.length === 2) this.fit(this.ends);
+  }
+
+  /** The first road found takes the place of the dashed line. */
+  showRoad(road: Road | null) {
+    this.road = road && road.line;
+    if (this.plan) return;
+    this.refresh();
+    if (this.road) this.fit(this.road);
   }
 
   /** Ring one checkpoint while the pointer is on it in a card or in the table. */
@@ -328,8 +337,9 @@ export class TripMap {
     }
     const send = (source: string, features: Feature[]) =>
       this.map.getSource<GeoJSONSource>(source)?.setData({ type: "FeatureCollection", features });
-    const sketched = !this.plan && this.ends.length === 2;
-    const geometry = { type: "LineString", coordinates: this.ends } satisfies Feature["geometry"];
+    const coordinates = this.road ?? this.ends;
+    const geometry = { type: "LineString", coordinates } satisfies Feature["geometry"];
+    const sketched = !this.plan && coordinates.length > 1;
     send("sketch", sketched ? [{ type: "Feature", geometry, properties: {} }] : []);
     send("routes", lines);
     send("checkpoints", points);

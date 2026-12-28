@@ -1,6 +1,7 @@
 """Distances and positions on the globe, in miles."""
 
 from bisect import bisect_right
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from math import asin, atan2, cos, degrees, hypot, pi, radians, sin, sqrt
 
@@ -72,10 +73,10 @@ class Path:
         point = (lat1 + (lat2 - lat1) * t, lon1 + (lon2 - lon1) * t)
         return point, other[i] + (other[i + 1] - other[i]) * t
 
-    def every(self, step_miles: float) -> list[Point]:
+    def every(self, step_miles: float) -> Iterator[Point]:
         """Evenly spaced points, both ends included."""
         count = max(int(self.total_miles / step_miles), 1)
-        return [self.at_mile(self.total_miles * i / count)[0] for i in range(count + 1)]
+        return (self.at_mile(self.total_miles * i / count)[0] for i in range(count + 1))
 
 
 def simplify(points: list[Point], tolerance_miles: float) -> list[Point]:

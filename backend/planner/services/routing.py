@@ -9,7 +9,7 @@ times are not comparable.
 import re
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from itertools import accumulate, pairwise
 from operator import attrgetter
 from threading import Lock
@@ -24,7 +24,7 @@ from planner.domain.alternatives import (
     shared_fraction,
     via_points,
 )
-from planner.domain.geometry import Path, Point, miles_between
+from planner.domain.geometry import Path, Point, miles_between, simplify
 from planner.errors import NoRoadError, UpstreamError
 from planner.services.http import reading, send_request
 from planner.services.polyline import decode
@@ -50,6 +50,8 @@ UNSETTLED_SECONDS = 5 * 60  # long enough for the heatmap that follows the plan
 cache = caches["routes"]
 _searches: WeakValueDictionary[str, Lock] = WeakValueDictionary()
 FASTEST_FIRST = attrgetter("driving_seconds")
+METERS_PER_MILE = 1609.344
+LINE_TOLERANCE_MILES = 0.03  # 50 metres, invisible at the zooms a trip is viewed at
 
 
 @dataclass(frozen=True)
@@ -58,6 +60,19 @@ class RouteSet:
     truck_profile: bool  # False when only car routing could answer
     detours: int  # how many came from an added waypoint
     settled: bool = True  # False when a service failed on the way
+    lines: list[list[Point]] = field(default_factory=list)  # each path, light enough to send
+
+
+def first_look(origin: Point, destination: Point) -> tuple[float, list[Point]]:
+    """Miles and a rough line of the usual road, from the service that answers in half a second."""
+    with reading(SERVICE):
+        address = f"{OSRM}/route/v1/driving/{_lon_lats([origin, destination])}"
+        shape = {"overview": "simplified", "geometries": "polyline6"}
+        response = send_request(SERVICE, "GET", address, MIN_GAP, params=shape)
+        if response.status_code == 400:
+            raise _no_road()
+        [road] = response.json()["routes"]
+        return road["distance"] / METERS_PER_MILE, decode(road["geometry"])
 
 
 def find_routes(origin: Point, destination: Point, load_lb: float) -> RouteSet:
@@ -68,6 +83,8 @@ def find_routes(origin: Point, destination: Point, load_lb: float) -> RouteSet:
     with _searches.setdefault(key, Lock()):
         if (found := cache.get(key)) is None:
             found = _find_routes(origin, destination, gross_tonnes)
+            lines = [simplify(path.points, LINE_TOLERANCE_MILES) for path in found.paths]
+            found = replace(found, lines=lines)
             cache.set(key, found, CACHE_SECONDS if found.settled else UNSETTLED_SECONDS)
     return found
 
@@ -93,9 +110,7 @@ def _three_routes(engine: Valhalla | Osrm, origin: Point, destination: Point) ->
     """
     offered = engine.routes(origin, destination)
     if not offered:
-        raise NoRoadError(
-            "no_road", "There is no road route between these two places. Check both.", "destination"
-        )
+        raise _no_road()
     fastest = min(offered, key=FASTEST_FIRST)
     chosen = _choose(offered, [], MOSTLY_DIFFERENT)
     waypoints, settled = [], True
@@ -204,7 +219,7 @@ class Osrm:
                 names = [*step.get("ref", "").split("; "), step.get("name", "")]
                 yield Stretch(
                     decode(step["geometry"]),
-                    step["distance"] / 1609.344,
+                    step["distance"] / METERS_PER_MILE,
                     step["duration"],
                     road_name(names),
                 )
@@ -289,6 +304,11 @@ def _miles_by_road(path: Path) -> dict[str, float]:
     for (start, road), (end, _) in pairwise([*path.roads, (path.total_miles, "")]):
         miles[road] += end - start
     return miles
+
+
+def _no_road() -> NoRoadError:
+    message = "There is no road route between these two places. Check both."
+    return NoRoadError("no_road", message, "destination")
 
 
 def _location(point: Point) -> dict:

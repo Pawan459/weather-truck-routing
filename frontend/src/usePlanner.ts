@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError,
   fetchPlan,
+  fetchRoad,
   type Heatmap,
   heatmapFor,
   type Plan,
   prepare,
+  type Road,
   type TripRequest,
 } from "./api";
 
@@ -18,13 +20,14 @@ export type Load<T> =
 const LONGEST_WAIT = 90;
 
 /**
- * Asks for a plan and its heatmap at once. The plan shows as soon as it arrives.
+ * Asks for a first road, a plan and its heatmap at once. Each shows as soon as it arrives.
  * `expected` says that a trip follows at once, so the page starts by waiting for it.
  * A new trip cancels whatever is still running for the old one.
  */
 export function usePlanner(expected: boolean) {
   const [plan, setPlan] = useState<Load<Plan>>({ status: expected ? "loading" : "idle" });
   const [heatmap, setHeatmap] = useState<Load<Heatmap>>({ status: "idle" });
+  const [road, setRoad] = useState<Road | null>(null);
   const running = useRef(new AbortController());
 
   const asked = useRef<TripRequest>(null);
@@ -42,6 +45,11 @@ export function usePlanner(expected: boolean) {
       setHeatmap({ status: "idle" });
       asked.current = trip;
       prepare(trip);
+      setRoad(null);
+      fetchRoad(trip).then(
+        (found) => signal.aborted || setRoad(found),
+        () => {}, // the plan is on its way and will say what is wrong
+      );
       const found = await load(() => fetchPlan(trip), signal, setPlan);
       if (found) await loadHeatmap(found);
     },
@@ -50,7 +58,7 @@ export function usePlanner(expected: boolean) {
 
   useEffect(() => () => running.current.abort(), []);
 
-  return { plan, heatmap, submit, loadHeatmap };
+  return { road, plan, heatmap, submit, loadHeatmap };
 }
 
 /** Run one request, keeping `set` informed. Waits and tries again when a free service is busy. */

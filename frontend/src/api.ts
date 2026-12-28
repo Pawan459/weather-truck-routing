@@ -85,6 +85,12 @@ export interface Plan {
   notices: string[];
 }
 
+/** A first look at the way, known seconds before the plan. */
+export interface Road {
+  miles: number;
+  line: LonLat[];
+}
+
 export type Layer = "overall" | Condition;
 
 export interface Heatmap {
@@ -146,6 +152,10 @@ export const forgetAnswers = () => kept.clear();
 
 export const fetchPlan = (trip: TripRequest) => askOnce<Plan>(`plan${toLink(trip)}`);
 
+/** Only the two places decide this road, so nothing else differs in its address. */
+export const fetchRoad = (trip: TripRequest) =>
+  askOnce<Road>(`road${toLink({ ...trip, departure: null, load_lb: 0, interval_miles: 25, solo_driver: true })}`);
+
 /** The weather around the routes does not depend on the checkpoints or on the driver's rests. */
 export const fetchHeatmap = (trip: TripRequest) =>
   askOnce<Heatmap>(`heatmap${toLink({ ...trip, interval_miles: 25, solo_driver: true })}`);
@@ -162,7 +172,7 @@ export async function heatmapFor({ trip: { departure } }: Plan, trip: TripReques
 
 /** Ask for a trip ahead of time. A failure stays quiet: whoever needs the answer asks again. */
 export function prepare(trip: TripRequest) {
-  for (const answer of [fetchPlan(trip), fetchHeatmap(trip)]) answer.catch(() => {});
+  for (const answer of [fetchRoad(trip), fetchPlan(trip), fetchHeatmap(trip)]) answer.catch(() => {});
 }
 
 export const searchPlaces = (text: string, signal: AbortSignal) =>

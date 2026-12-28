@@ -12,6 +12,7 @@ const heatmap = {
   times: Array.from({ length: 49 }, (_, hour) => ({ ...start, at: start.at + hour * 3600 })),
   layers: { overall: calm, wind: calm, rain: calm, snow: calm },
 };
+const road = { miles: 50, line: [[-105, 40], [-107, 40]] };
 type Answer = { status: number; body: unknown };
 let answers: Record<string, Answer[]>;
 let sent: { path: string; query: Record<string, string> }[];
@@ -19,15 +20,15 @@ let sent: { path: string; query: Record<string, string> }[];
 beforeEach(() => {
   sent = [];
   window.history.replaceState(null, "", "/");
-  answers = { places: [], plan: [], heatmap: [] };
+  answers = { places: [], road: [], plan: [], heatmap: [] };
   forgetAnswers();
   vi.stubGlobal("fetch", async (url: string) => {
     const [path, query] = url.split("/api/")[1]!.split("?") as [string, string];
-    if (path !== "places") sent.push({ path, query: Object.fromEntries(new URLSearchParams(query)) });
+    if (path !== "places" && path !== "road") sent.push({ path, query: Object.fromEntries(new URLSearchParams(query)) });
     const queue = answers[path]!;
     const answer = (queue.length > 1 ? queue.shift() : queue[0]) ?? {
       status: 200,
-      body: path === "places" ? { places: [] } : heatmap,
+      body: path === "places" ? { places: [] } : path === "road" ? road : heatmap,
     };
     return new Response(JSON.stringify(answer.body), { status: answer.status });
   });
@@ -151,9 +152,12 @@ test("a heatmap that starts at another hour than the plan is asked for again", a
 });
 
 test("while a trip is worked out, its form can be opened again", async () => {
-  vi.stubGlobal("fetch", () => new Promise(() => {}));
+  const never = new Promise(() => {});
+  vi.stubGlobal("fetch", async (url: string) =>
+    url.includes("/road") ? new Response(JSON.stringify(road)) : never,
+  );
   const user = await submitTrip();
-  expect(screen.getByText(/^Finding three routes/)).toBeVisible();
+  expect(await screen.findByText("About 50 mi by road.")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Edit trip" }));
   expect(screen.getByRole("combobox", { name: "Origin" })).toHaveValue("Cheyenne");
 });

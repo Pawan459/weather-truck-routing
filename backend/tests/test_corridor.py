@@ -1,6 +1,6 @@
 from math import floor
 
-from planner.domain.corridor import BAND, MAX_NODES, _grid, build_corridor
+from planner.domain.corridor import BAND, MAX_NODES, _box, _grid, build_corridor
 from planner.domain.geometry import Path
 from planner.services.weather import place_key
 
@@ -37,7 +37,7 @@ def test_nodes_stay_inside_the_grid_and_the_allowance():
 
 def test_trips_share_grid_lines_so_they_share_cached_weather():
     nearby = [route((39.75, -105.05), (40.5, -108), (40.8, -111.9), miles=400), TRIP[1]]
-    a, b = _grid(TRIP, 20), _grid(nearby, 20)
+    a, b = _grid(TRIP, _box(TRIP), 20), _grid(nearby, _box(nearby), 20)
     places_a = {place_key(a.point(node)) for node in a.nodes}
     places_b = {place_key(b.point(node)) for node in b.nodes}
     assert len(places_a & places_b) > 0.9 * len(places_a)

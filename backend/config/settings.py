@@ -70,7 +70,7 @@ REDIS_URL = os.environ.get("REDIS_URL", "")
 _SHARED = {
     "BACKEND": "config.shared_cache.SharedCache",
     "LOCATION": REDIS_URL,
-    "KEY_PREFIX": "wtr",
+    "KEY_PREFIX": "wtr2",  # another number when what is kept changes its shape
     "OPTIONS": {
         "serializer": "config.shared_cache.Packed",
         "socket_connect_timeout": 1,
@@ -105,7 +105,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "anon": os.environ.get("API_RATE_LIMIT", "120/min"),
-        "trip": "30/min",
+        "trip": "60/min",
     },
     "NUM_PROXIES": TRUSTED_PROXIES,
 }

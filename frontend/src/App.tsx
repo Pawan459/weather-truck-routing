@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import type { Checkpoint, Place, TripRequest } from "./api";
+import type { Checkpoint, Place, Road, TripRequest } from "./api";
 import { CheckpointTable } from "./components/CheckpointTable";
 import { Forecast } from "./components/Forecast";
 import { RouteCard } from "./components/RouteCard";
@@ -7,7 +7,7 @@ import { ThemeButton } from "./components/ThemeButton";
 import { TripForm } from "./components/TripForm";
 import { TripSummary } from "./components/TripSummary";
 import { Verdict } from "./components/Verdict";
-import { shortPlace } from "./format";
+import { miles, shortPlace } from "./format";
 import type { Theme, TripMap } from "./map/tripMap";
 import { fromLink, toLink } from "./tripLink";
 import { usePlanner } from "./usePlanner";
@@ -28,7 +28,7 @@ export function App() {
   const [chosen, setChosen] = useState<{ routeId: string; checkpoint: number | null } | null>(null);
   const [editing, setEditing] = useState(false);
   const [request, setRequest] = useState(() => fromLink(window.location.search));
-  const { plan, heatmap, submit, loadHeatmap } = usePlanner(request !== null);
+  const { road, plan, heatmap, submit, loadHeatmap } = usePlanner(request !== null);
   const [places, setPlaces] = useState<Place[]>(() => (request ? [request.origin, request.destination] : []));
   const [map, setMap] = useState<TripMap | null>(null);
   const results = useRef<HTMLHeadingElement>(null);
@@ -99,7 +99,12 @@ export function App() {
         {data && !editing ? (
           <TripSummary trip={data.trip} onEdit={() => setEditing(true)} />
         ) : waiting ? (
-          <Progress trip={request!} waitSeconds={plan.waitSeconds} onEdit={() => setEditing(true)} />
+          <Progress
+            trip={request!}
+            road={road}
+            waitSeconds={plan.waitSeconds}
+            onEdit={() => setEditing(true)}
+          />
         ) : (
           <TripForm
             error={plan.status === "failed" ? plan.error : null}
@@ -127,6 +132,7 @@ export function App() {
             onMap={setMap}
             theme={theme}
             places={places}
+            road={road}
             plan={data}
             heatmap={heatmap.status === "ready" ? heatmap.data : null}
             route={selected}
@@ -195,12 +201,13 @@ export function App() {
 
 interface ProgressProps {
   trip: TripRequest;
+  road: Road | null;
   waitSeconds?: number;
   onEdit(): void;
 }
 
 /** While the services answer: the trip, what is going on, and a way back to the form. */
-function Progress({ trip, waitSeconds, onEdit }: ProgressProps) {
+function Progress({ trip, road, waitSeconds, onEdit }: ProgressProps) {
   return (
     <div className="waiting">
       <div className="trip-summary">
@@ -214,13 +221,15 @@ function Progress({ trip, waitSeconds, onEdit }: ProgressProps) {
       </div>
       <div className="progress" role="status">
         <div className="progress-bar" />
-        {waitSeconds === undefined ? (
+        {waitSeconds !== undefined ? (
+          <p>A service this page needs is busy. Trying again in {waitSeconds} s.</p>
+        ) : road ? (
           <p>
-            Finding three routes, then the weather at each checkpoint for the hour the truck gets
-            there. A new trip takes 4 to 10 seconds, a very long one up to 30.
+            <strong>About {miles(road.miles)} by road.</strong> Now three ways for a truck, and the
+            weather on each for the hour it gets there.
           </p>
         ) : (
-          <p>A service this page needs is busy. Trying again in {waitSeconds} s.</p>
+          <p>Finding the road. A new trip takes 4 to 10 seconds in all.</p>
         )}
       </div>
     </div>

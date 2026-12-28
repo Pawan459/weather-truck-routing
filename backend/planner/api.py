@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView, exception_handler
 
 from config.ready import keep_for
-from planner.domain.geometry import simplify
+from planner.domain.geometry import Point
 from planner.domain.risk import RAIN, SNOW, WIND, Risk, wind_edges
 from planner.domain.schedule import Stop, elapsed
 from planner.errors import PlanError
@@ -33,6 +33,7 @@ from planner.plan import (
 )
 from planner.services import places
 from planner.services.places import Place, timezone_at
+from planner.services.routing import first_look
 
 # Trips wait on slow services. At most 8 of the server's 16 threads do that at once, so the page,
 # the place search and the health check have threads left.
@@ -41,7 +42,6 @@ _same_trip: WeakValueDictionary[str, Lock] = WeakValueDictionary()
 
 NOW_SECONDS, LATER_SECONDS = 5 * 60, 10 * 60  # how long a finished answer is given again
 PLACES_SECONDS = 24 * 3600
-LINE_TOLERANCE_MILES = 0.03  # 50 metres, invisible at the zooms a trip is viewed at
 
 
 class PlaceField(serializers.Serializer):
@@ -100,7 +100,7 @@ class TripView(APIView):
             raise Throttled(10, "Many trips are being planned right now.")
         try:
             # The same trip asked twice at once is worked out once; the second finds it cached.
-            with _same_trip.setdefault(request.META["QUERY_STRING"], Lock()):
+            with _same_trip.setdefault(request.get_full_path(), Lock()):
                 fields = _trip_fields(request.query_params)
                 answer = self.answer(_read_trip(fields))
         finally:
@@ -118,6 +118,14 @@ class PlanView(TripView):
 class HeatmapView(TripView):
     def answer(self, trip: Trip) -> dict:
         return heatmap_json(make_heatmap(trip), trip.origin.timezone)
+
+
+class RoadView(TripView):
+    """A first line for the map, while the truck's routes and their weather are worked out."""
+
+    def answer(self, trip: Trip) -> dict:
+        miles, line = first_look(trip.origin.point, trip.destination.point)
+        return {"miles": round(miles), "line": [_lon_lat(point) for point in line]}
 
 
 class HealthView(APIView):
@@ -206,8 +214,8 @@ def plan_json(plan: Plan) -> dict:
             "snow": {"unit": SNOW.unit, "edges": SNOW.edges},
         },
         "routes": [
-            _route_json(route, i, best_first.index(i) + 1, trip)
-            for i, route in enumerate(plan.routes)
+            _route_json(route, line, i, best_first.index(i) + 1, trip)
+            for i, (route, line) in enumerate(zip(plan.routes, plan.route_set.lines, strict=True))
         ],
         "recommendation": {
             "route_id": _route_id(plan.recommendation.winner),
@@ -255,7 +263,7 @@ def _notices(plan: Plan) -> list[str]:
     return notices
 
 
-def _route_json(route: PlannedRoute, index: int, rank: int, trip: Trip) -> dict:
+def _route_json(route: PlannedRoute, line: list[Point], index: int, rank: int, trip: Trip) -> dict:
     marks = route.checkpoints
     miles = dict.fromkeys(Risk, 0.0)
     for mark in marks:
@@ -271,7 +279,7 @@ def _route_json(route: PlannedRoute, index: int, rank: int, trip: Trip) -> dict:
         "worst_risk": max(mark.risk.overall for mark in marks),
         "average_risk": route.score.average_risk,
         "miles_by_risk": [round(miles[risk], 1) for risk in Risk],
-        "line": [_lon_lat(p) for p in simplify(route.path.points, LINE_TOLERANCE_MILES)],
+        "line": [_lon_lat(point) for point in line],
         "checkpoints": [_checkpoint_json(mark) for mark in marks],
         "stops": [_stop_json(stop, route, trip) for stop in route.stops],
         "truck_by_hour": [_lon_lat(p) for p in hourly_positions(route, trip.departure)],

@@ -111,10 +111,10 @@ def severity(weather: Weather, load_lb: float) -> dict[str, float]:
     The whole part always equals the band from `assess`, so a heatmap colour can never
     disagree with a checkpoint that has the same weather.
     """
-    bands = assess(weather, load_lb)
+    wind, rain, snow = weather.wind_mph, weather.rain_in_hr, weather.snow_in_hr
     layers = {
-        "wind": bands.wind + WIND.position_in_band(weather.wind_mph),
-        "rain": bands.rain + RAIN.position_in_band(weather.rain_in_hr),
-        "snow": bands.snow + SNOW.position_in_band(weather.snow_in_hr),
+        "wind": wind_risk(wind, load_lb) + WIND.position_in_band(wind),
+        "rain": RAIN.classify(rain) + RAIN.position_in_band(rain),
+        "snow": SNOW.classify(snow) + SNOW.position_in_band(snow),
     }
     return {"overall": max(layers.values()), **layers}
